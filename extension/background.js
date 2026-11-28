@@ -64,9 +64,15 @@ async function callRiseFormData(formData, action, token) {
   } catch {
     throw new Error("Rise couldn't be reached. Check your internet connection.");
   }
-  const data = await response.json().catch(() => ({}));
+  const responseText = await response.text();
+  let data;
+  try {
+    data = JSON.parse(responseText);
+  } catch {
+    data = { error: `The scan request returned an unreadable response (HTTP ${response.status}).` };
+  }
   if (!response.ok) {
-    const error = new Error(data.error || 'Something went wrong. Please try again.');
+    const error = new Error(data.error || `The scan request failed (HTTP ${response.status}).`);
     error.code = data.code;
     if (error.code === 'reconnect_required') await chrome.storage.local.remove(['token', 'lastSync']);
     throw error;
@@ -208,10 +214,87 @@ function combineSyllabusText(sourceText, sourceContext) {
   return `${String(sourceText || '').slice(0, bodyLimit)}\n\n${sourceContext}`;
 }
 
+async function scanCurrentCourseSyllabus(flow) {
+  const course = flow.courses[flow.index];
+  const scanning = { ...flow, status: 'scanning', suggestion: null, review: null, homeOpened: false };
+  await chrome.storage.local.set({ syllabusSourceFlow: scanning, syllabusSourceError: null });
+
+  try {
+    const collected = await RiseCanvasApi.collectSyllabusSources(flow.origin, course.canvasCourseId);
+    const form = new FormData();
+    form.set('courseId', course.courseId);
+    form.set('canvasCourseId', course.canvasCourseId);
+    form.set('sources', JSON.stringify(collected.sources));
+    const documents = collected.documents.map((document, index) => {
+      const formKey = `document_${index}`;
+      form.append(formKey, document.blob, document.title);
+      return {
+        id: document.id,
+        title: document.title,
+        url: document.url,
+        type: document.type === 'application/pdf' ? 'PDF' : 'DOCX',
+        form_key: formKey,
+      };
+    });
+    form.set('documents', JSON.stringify(documents));
+
+    const extracted = await callRiseFormData(form, 'extractSyllabusSources', await getToken());
+    const source = extracted.primarySource;
+    const review = {
+      ...course,
+      aiPull: true,
+      hasSyllabus: Boolean(collected.sources.length || collected.documents.length),
+      sourceName: source?.title || null,
+      sourceType: source?.type || 'Canvas course material',
+      sourceUrl: source?.url || null,
+      scannedSourceCount: extracted.scannedSourceCount ?? collected.sources.length,
+      scannedDocumentCount: extracted.scannedDocumentCount ?? collected.documents.length,
+      syllabusInfo: extracted.syllabusInfo ?? {},
+      ...(collected.pageLimitReached || collected.scanWarnings?.length
+        ? {
+          scanNote: [
+            ...(collected.pageLimitReached ? ['The course has more pages than the scan limit; the most relevant pages were scanned.'] : []),
+            ...(collected.scanWarnings || []),
+          ].join(' '),
+        }
+        : {}),
+    };
+    await chrome.storage.local.set({
+      syllabusSourceFlow: { ...scanning, status: 'review', review },
+      syllabusSourceError: null,
+    });
+    if (source?.url && flow.tabId) {
+      await chrome.tabs.update(flow.tabId, { url: source.url }).catch(() => {});
+    }
+  } catch (error) {
+    await chrome.storage.local.set({
+      syllabusSourceFlow: {
+        ...scanning,
+        status: 'review',
+        review: {
+          ...course,
+          aiPull: true,
+          hasSyllabus: false,
+          syllabusInfo: {},
+          scannedSourceCount: 0,
+          scannedDocumentCount: 0,
+          processingError: error.message || 'RISE could not scan this course. Add the details you know below.',
+        },
+      },
+      syllabusSourceError: null,
+    });
+  }
+}
+
 async function locateCurrentSyllabus(flow) {
   const course = flow.courses[flow.index];
   if (!course) {
     await chrome.storage.local.set({ syllabusSourceFlow: { ...flow, status: 'done' } });
+    return;
+  }
+
+  if (flow.mode !== 'manual') {
+    await scanCurrentCourseSyllabus(flow);
     return;
   }
 

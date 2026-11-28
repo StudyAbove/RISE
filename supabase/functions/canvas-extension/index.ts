@@ -27,7 +27,11 @@ import {
   type SavedSyllabusReview,
   type SyncedCourse,
 } from './canvasSync.ts';
-import { extractSyllabusDocument as extractSyllabusFile, extractSyllabusInfo } from './syllabusAi.ts';
+import {
+  extractSyllabusDocument as extractSyllabusFile,
+  extractSyllabusInfo,
+  extractSyllabusSources as extractSyllabusBundle,
+} from './syllabusAi.ts';
 
 // A code stops working after this many wrong guesses.
 const MAX_PAIRING_ATTEMPTS = 5;
@@ -77,6 +81,15 @@ function createAdminClient() {
   return createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+}
+
+function isLocalSupabaseRuntime() {
+  try {
+    const hostname = new URL(Deno.env.get('SUPABASE_URL') || '').hostname;
+    return ['kong', 'localhost', '127.0.0.1'].includes(hostname);
+  } catch {
+    return false;
+  }
 }
 
 function chunk<T>(items: T[], size: number) {
@@ -727,6 +740,146 @@ async function extractSyllabusText(supabase: SupabaseClient, userId: string, bod
   return jsonResponse({ syllabusInfo });
 }
 
+/** Scans only the selected course's Canvas pages and relevant course files. */
+async function extractSyllabusSources(supabase: SupabaseClient, userId: string, form: FormData) {
+  const courseId = form.get('courseId');
+  const canvasCourseId = form.get('canvasCourseId');
+  const sourcesValue = form.get('sources');
+  const documentsValue = form.get('documents');
+  if (typeof courseId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(courseId)) {
+    return jsonResponse({ error: 'A valid RISE course ID is required.' }, 400);
+  }
+  if (typeof canvasCourseId !== 'string' || !/^\d+$/.test(canvasCourseId)) {
+    return jsonResponse({ error: 'A valid Canvas course ID is required.' }, 400);
+  }
+  if (typeof sourcesValue !== 'string' || typeof documentsValue !== 'string') {
+    return jsonResponse({ error: 'Canvas course sources are missing.' }, 400);
+  }
+
+  let textSources: unknown;
+  let documentMetadata: unknown;
+  try {
+    textSources = JSON.parse(sourcesValue);
+    documentMetadata = JSON.parse(documentsValue);
+  } catch {
+    return jsonResponse({ error: 'Canvas course sources are invalid.' }, 400);
+  }
+  if (!Array.isArray(textSources) || !Array.isArray(documentMetadata)
+    || textSources.length > 106 || documentMetadata.length > 5) {
+    return jsonResponse({ error: 'The course contains too many syllabus sources to scan at once.' }, 413);
+  }
+
+  const { data: course, error: courseError } = await supabase
+    .from('courses')
+    .select('id, name, canvas_course_id')
+    .eq('user_id', userId)
+    .eq('id', courseId)
+    .maybeSingle();
+  if (courseError) throw courseError;
+  if (!course || String(course.canvas_course_id) !== canvasCourseId) {
+    return jsonResponse({ error: 'That Canvas class is not connected to this RISE account.' }, 404);
+  }
+
+  const allMetadata = [...textSources, ...documentMetadata] as Record<string, unknown>[];
+  if (allMetadata.some((source) => !source || typeof source !== 'object' || Array.isArray(source))) {
+    return jsonResponse({ error: 'Canvas source metadata is invalid.' }, 400);
+  }
+  const allowedOrigin = allMetadata.length ? (() => {
+    try { return new URL(String(allMetadata[0].url)).origin; } catch { return ''; }
+  })() : '';
+  if (!allowedOrigin) return jsonResponse({ error: 'Canvas source links are invalid.' }, 400);
+  const allowedPathPrefix = `/courses/${canvasCourseId}/`;
+  for (const source of allMetadata) {
+    let url: URL;
+    try { url = new URL(String(source.url)); } catch { return jsonResponse({ error: 'Canvas source links are invalid.' }, 400); }
+    if (url.protocol !== 'https:' || url.origin !== allowedOrigin || !url.pathname.startsWith(allowedPathPrefix)) {
+      return jsonResponse({ error: 'Every syllabus source must belong to the selected Canvas class.' }, 400);
+    }
+  }
+
+  let totalTextLength = 0;
+  const validatedTextSources = [];
+  let pageSourceCount = 0;
+  for (const value of textSources) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return jsonResponse({ error: 'Canvas page content is invalid.' }, 400);
+    }
+    const source = value as Record<string, unknown>;
+    if (typeof source.id !== 'string' || typeof source.title !== 'string' || typeof source.text !== 'string'
+      || source.id.length > 200 || source.title.length > 240 || source.text.length > 50_000) {
+      return jsonResponse({ error: 'Canvas page content is invalid.' }, 400);
+    }
+    totalTextLength += source.text.length;
+    if (totalTextLength > 360_000) return jsonResponse({ error: 'The Canvas course has too much page text to scan at once.' }, 413);
+    if (source.type !== undefined && typeof source.type !== 'string') {
+      return jsonResponse({ error: 'Canvas page type is invalid.' }, 400);
+    }
+    if (source.type === 'Canvas page') {
+      pageSourceCount += 1;
+      if (pageSourceCount > 100) return jsonResponse({ error: 'The Canvas course has too many pages to scan at once.' }, 413);
+    }
+    validatedTextSources.push({
+      id: source.id,
+      title: source.title,
+      url: String(source.url),
+      type: typeof source.type === 'string' ? source.type : 'Canvas page',
+      text: source.text,
+    });
+  }
+
+  let documentBytes = 0;
+  const validatedDocuments: { id: string; title: string; url: string; type: string; file: File }[] = [];
+  for (const value of documentMetadata) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return jsonResponse({ error: 'Canvas document metadata is invalid.' }, 400);
+    }
+    const metadata = value as Record<string, unknown>;
+    if (typeof metadata.id !== 'string' || typeof metadata.title !== 'string' || metadata.title.length > 240
+      || (metadata.type !== 'PDF' && metadata.type !== 'DOCX')
+      || typeof metadata.form_key !== 'string' || !/^document_\d+$/.test(metadata.form_key)) {
+      return jsonResponse({ error: 'Canvas document metadata is invalid.' }, 400);
+    }
+    const uploadedFile = form.get(metadata.form_key);
+    if (!(uploadedFile instanceof File) || uploadedFile.size === 0) {
+      return jsonResponse({ error: 'A Canvas course document could not be read.' }, 400);
+    }
+    const extension = uploadedFile.name.toLowerCase().split('.').pop();
+    const expectedType = extension === 'pdf' ? 'application/pdf'
+      : extension === 'docx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        : null;
+    if (!expectedType || uploadedFile.type !== expectedType) {
+      return jsonResponse({ error: 'Only PDF and DOCX course files can be scanned.' }, 415);
+    }
+    documentBytes += uploadedFile.size;
+    if (documentBytes > 8 * 1024 * 1024) return jsonResponse({ error: 'Course documents exceed the 8 MB scan limit.' }, 413);
+    const uploadedBytes = new Uint8Array(await uploadedFile.arrayBuffer());
+    const isPdf = expectedType === 'application/pdf' && new TextDecoder().decode(uploadedBytes.slice(0, 5)) === '%PDF-';
+    const isDocx = expectedType.includes('wordprocessingml') && uploadedBytes[0] === 0x50 && uploadedBytes[1] === 0x4b;
+    if (!isPdf && !isDocx) return jsonResponse({ error: 'A Canvas file is not a valid PDF or DOCX document.' }, 415);
+    validatedDocuments.push({
+      id: metadata.id,
+      title: metadata.title,
+      url: String(metadata.url),
+      type: metadata.type === 'PDF' ? 'PDF' : 'DOCX',
+      file: new File([uploadedBytes], uploadedFile.name.replace(/[\\/\0]/g, '_').slice(0, 120), { type: expectedType }),
+    });
+  }
+
+  if (!validatedTextSources.length && !validatedDocuments.length) {
+    return jsonResponse({ error: 'No readable syllabus-related pages or files were found in this class.' }, 404);
+  }
+
+  const syllabusInfo = await extractSyllabusBundle(course.name, validatedTextSources, validatedDocuments);
+  const primary = allMetadata.find((source) => source.id === syllabusInfo.primary_source_id);
+  const { primary_source_id: _primarySourceId, ...fields } = syllabusInfo;
+  return jsonResponse({
+    syllabusInfo: fields,
+    primarySource: primary ? { title: primary.title, url: primary.url, type: primary.type } : null,
+    scannedSourceCount: validatedTextSources.length,
+    scannedDocumentCount: validatedDocuments.length,
+  });
+}
+
 async function savePrototypeRun(
   supabase: SupabaseClient,
   values: {
@@ -948,6 +1101,20 @@ Deno.serve(async (req) => {
       }
       return await extractSyllabusDocument(supabase, tokenUser.userId, await req.formData());
     }
+    if (documentAction === 'extractSyllabusSources') {
+      if (!req.headers.get('content-type')?.includes('multipart/form-data')) {
+        return jsonResponse({ error: 'Upload the Canvas source bundle as multipart form data.' }, 400);
+      }
+      const contentLength = Number(req.headers.get('content-length') || 0);
+      if (contentLength > 9 * 1024 * 1024) {
+        return jsonResponse({ error: 'The Canvas source bundle exceeds the 8 MB document limit.' }, 413);
+      }
+      const tokenUser = await findTokenUser(supabase, req.headers.get('x-rise-extension-token'));
+      if (!tokenUser) {
+        return jsonResponse({ error: 'Reconnect the extension to your Rise account.', code: 'reconnect_required' }, 401);
+      }
+      return await extractSyllabusSources(supabase, tokenUser.userId, await req.formData());
+    }
 
     const body = await req.json();
 
@@ -1020,6 +1187,11 @@ Deno.serve(async (req) => {
     }
 
     console.error('canvas-extension failed:', error);
-    return jsonResponse({ error: 'Something went wrong. Please try again.' }, 500);
+    // Show the actual exception only in local development so testing failures
+    // are actionable without exposing backend details in production.
+    const message = isLocalSupabaseRuntime() && error instanceof Error
+      ? `Local function error: ${error.message}`
+      : 'Something went wrong. Please try again.';
+    return jsonResponse({ error: message }, 500);
   }
 });
