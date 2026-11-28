@@ -25,6 +25,7 @@ import {
 } from '../../../components/BackButton';
 import { CanvasSettingsRow } from '../../canvas/components/CanvasSettingsRow';
 import { NotificationSettingsRow } from '../components/NotificationSettingsRow';
+import { StreakTrackingSettingsRow } from '../components/StreakTrackingSettingsRow';
 import { AccountSettingsRow } from '../components/AccountSettingsRow';
 
 import {
@@ -572,6 +573,8 @@ export function SettingsScreen() {
         </View>
 
         <NotificationSettingsRow />
+
+        <StreakTrackingSettingsRow />
 
         <Pressable
           style={({

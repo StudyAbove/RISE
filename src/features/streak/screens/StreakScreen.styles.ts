@@ -94,6 +94,21 @@ export const styles = StyleSheet.create({
     color: colors.deepOlive,
     textAlign: 'center',
   },
+  pausedCard: {
+    marginTop: 24,
+    padding: 20,
+    gap: 12,
+    alignItems: 'center',
+    backgroundColor: colors.softWhite,
+    borderWidth: 1,
+    borderColor: colors.mistGreen,
+    borderRadius: 15,
+  },
+  pausedText: {
+    ...textStyles.body,
+    color: colors.deepOlive,
+    textAlign: 'center',
+  },
   quoteCard: {
     marginTop: 40,
     paddingVertical: 28,

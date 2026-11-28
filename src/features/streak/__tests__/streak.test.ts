@@ -275,6 +275,34 @@ describe('calculateStreak', () => {
     });
   });
 
+  describe('while streak tracking is off (#15)', () => {
+    const notDone = (day: number) => assignment({ dueAt: new Date(2026, 10, day, 23, 59) });
+    // Off from the 8th through the end of the 9th.
+    const paused = [{ start: new Date(2026, 10, 8, 0, 0), end: new Date(2026, 10, 9, 23, 59) }];
+
+    it("doesn't break for a miss while tracking was off", () => {
+      expect(calculateStreak([onTime(6), onTime(7), notDone(8)], now, paused).current).toBe(2);
+    });
+
+    it("doesn't add days for work turned in while tracking was off", () => {
+      expect(calculateStreak([onTime(7), onTime(8), onTime(9)], now, paused).current).toBe(1);
+    });
+
+    it('picks up where it left off once tracking is back on', () => {
+      expect(
+        calculateStreak([onTime(6), onTime(7), notDone(9), onTime(10), onTime(11)], now, paused),
+      ).toMatchObject({ current: 4, longest: 4 });
+    });
+
+    it('counts nothing after tracking was turned off and is still off', () => {
+      const stillOff = [{ start: new Date(2026, 10, 9, 0, 0), end: null }];
+
+      expect(
+        calculateStreak([onTime(7), onTime(8), notDone(9), onTime(10)], now, stillOff).current,
+      ).toBe(2);
+    });
+  });
+
   it('marks which days this week, Monday to Sunday, had an on-time submission', () => {
     const { week } = calculateStreak([onTime(8), onTime(9), onTime(11)], now);
 
