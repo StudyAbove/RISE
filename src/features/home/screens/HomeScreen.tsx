@@ -5,6 +5,7 @@ import { useNavigation } from '@react-navigation/native';
 import { TabScreenScrollView } from '../../../components/TabScreenScrollView';
 import { useCurrentDate } from '../../../hooks/useCurrentDate';
 import { HELP_OPTION_SCREENS, HelpPopup, type HelpOption } from '../../help/components/HelpPopup';
+import { MoodCheckInCard } from '../../mood/components/MoodCheckInCard';
 import { HighPriorityTasks } from '../components/HighPriorityTasks';
 import { HomeHeader } from '../components/HomeHeader';
 import { HomeSkyBackdrop } from '../components/HomeSkyBackdrop';
@@ -22,8 +23,7 @@ import { buildWeeklyForecast } from '../utils/weeklyForecast';
 // How far the sky picture extends below the date, so the date sits on the hills.
 const SKY_OVERLAP_BELOW_DATE = 8;
 
-// Main page of the Home tab. The mood check-in below the tasks comes in
-// its own story.
+// Main page of the Home tab.
 export function HomeScreen() {
   const greetingRef = useRef<Text>(null);
   const date = useCurrentDate();
@@ -100,6 +100,8 @@ export function HomeScreen() {
           )}
         />
       )}
+      {/* Below the tasks, as in Figma (#63). */}
+      {status !== 'signedOut' && <MoodCheckInCard today={date} />}
 
       <HelpPopup
         visible={helpVisible}
