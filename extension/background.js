@@ -514,7 +514,7 @@ const messageHandlers = {
   async captureSyllabusPage() {
     const { syllabusSourceFlow: flow } = await chrome.storage.local.get('syllabusSourceFlow');
     const course = flow?.courses?.[flow.index];
-    if (!course) throw new Error('There is no active syllabus search. Start AI Extract from Canvas.');
+    if (!course) throw new Error('There is no active syllabus search. Start AI Extraction from Canvas.');
 
     if (flow.mode === 'manual') {
       const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
