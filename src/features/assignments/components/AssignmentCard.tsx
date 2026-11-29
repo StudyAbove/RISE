@@ -51,11 +51,14 @@ export function AssignmentCard({
   today,
   variant = 'list',
   getAhead = false,
+  completionAction,
 }: {
   assignment: Assignment;
   today: Date;
   variant?: 'list' | 'home';
   getAhead?: boolean;
+  /** The swipe's action for VoiceOver, e.g. "Mark done", so no swipe is needed (#199). */
+  completionAction?: { label: string; onPress: () => void };
 }) {
   const isHome = variant === 'home';
 
@@ -115,6 +118,12 @@ export function AssignmentCard({
           ? 'Opens task selection for a study session'
           : 'Opens assignment details'
       }
+      accessibilityActions={
+        completionAction ? [{ name: 'toggleDone', label: completionAction.label }] : undefined
+      }
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === 'toggleDone') completionAction?.onPress();
+      }}
       onPress={() =>
         navigation.navigate('AssignmentDetails', {
           assignmentId: assignment.id,
