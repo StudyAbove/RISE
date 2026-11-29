@@ -259,6 +259,11 @@ export function AssignmentDetailsScreen({ route, navigation }: Props) {
             key={assignment.id}
             assignment={assignment}
             onSelectionChange={setSelectedTasks}
+            onAssignmentCompleted={() =>
+              setAssignment((current) =>
+                current && { ...current, completed: true, completedAt: new Date() },
+              )
+            }
           />
           {/* Open the focus screen for this selected assignment. */}
           <Text style={styles.selectionHint}>

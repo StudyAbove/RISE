@@ -8,7 +8,10 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import type { Assignment } from '../../../repositories/assignmentsRepository';
+import {
+  markAssignmentCompleted,
+  type Assignment,
+} from '../../../repositories/assignmentsRepository';
 import {
   fetchMicrotasks,
   MicrotaskGenerationError,
@@ -27,6 +30,8 @@ import {
 type Props = {
   assignment: Assignment;
   onSelectionChange?: (tasks: Microtask[]) => void;
+  /** Called once the last microtask is done and the assignment is saved as complete. */
+  onAssignmentCompleted?: () => void;
 };
 
 type LoadStatus = 'loading' | 'ready' | 'error';
@@ -36,6 +41,7 @@ type LoadStatus = 'loading' | 'ready' | 'error';
 export function AssignmentMicrotasks({
   assignment,
   onSelectionChange,
+  onAssignmentCompleted,
 }: Props) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [tasks, setTasks] = useState<Microtask[]>([]);
@@ -198,6 +204,25 @@ export function AssignmentMicrotasks({
       setSelectedIds((previous) =>
         previous.filter((id) => id !== task.id),
       );
+
+      // Finishing the last microtask finishes the assignment, so it leaves the
+      // list even when it has no due date (#197).
+      const allDone = tasks.every(
+        (savedTask) => savedTask.id === task.id || savedTask.completed,
+      );
+
+      if (allDone) {
+        try {
+          await markAssignmentCompleted(assignment.id);
+          if (requestVersion.current === version) onAssignmentCompleted?.();
+        } catch {
+          if (requestVersion.current === version) {
+            setCompletionError(
+              'All tasks are done, but the assignment couldn’t be marked complete. Please try again.',
+            );
+          }
+        }
+      }
     } catch {
       if (requestVersion.current !== version) return;
 
