@@ -278,12 +278,25 @@ Deno.serve(async (req) => {
         code: 'estimate_required',
       }, 409);
     }
-    if (totalMinutes > MAX_MICROTASK_PLAN_MINUTES) {
+
+    const assignmentToBreakDown: AssignmentToBreakDown = {
+      title: assignment.title,
+      description: assignment.description,
+      courseName: assignment.courses?.name ?? null,
+      courseCode: assignment.courses?.code ?? null,
+      estimatedMinutes: totalMinutes,
+    };
+
+    // Title-only assignments get one task, so the AI plan limit doesn't apply.
+    const titleOnlyPlan = buildTitleOnlyPlan(assignmentToBreakDown);
+
+    if (!titleOnlyPlan && totalMinutes > MAX_MICROTASK_PLAN_MINUTES) {
       return jsonResponse({
         error: 'This assignment is estimated at more than 18 hours and cannot fit into one microtask plan.',
         code: 'estimate_exceeds_plan_limit',
       }, 422);
     }
+
     const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
 
@@ -294,16 +307,8 @@ Deno.serve(async (req) => {
       }, 503);
     }
 
-    const assignmentToBreakDown: AssignmentToBreakDown = {
-      title: assignment.title,
-      description: assignment.description,
-      courseName: assignment.courses?.name ?? null,
-      courseCode: assignment.courses?.code ?? null,
-      estimatedMinutes: totalMinutes,
-    };
-
     const plan =
-      buildTitleOnlyPlan(assignmentToBreakDown) ??
+      titleOnlyPlan ??
       await askClaude(
         new Anthropic({
           apiKey,
