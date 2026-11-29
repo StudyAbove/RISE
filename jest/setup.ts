@@ -28,3 +28,8 @@ jest.mock('../src/lib/supabase', () => ({
     })),
   },
 }));
+
+// Tests run as if Google sign-in is configured, like a real build. Tests of
+// the unconfigured case clear this before loading the module under test.
+process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ??=
+  'test-ios-client-id.apps.googleusercontent.com';
