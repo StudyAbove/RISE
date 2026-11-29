@@ -13,10 +13,7 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 
-import {
-  markAssignmentCompleted,
-  type Assignment,
-} from '../../../repositories/assignmentsRepository';
+import type { Assignment } from '../../../repositories/assignmentsRepository';
 import {
   fetchMicrotasks,
   requestMicrotaskGeneration,
@@ -33,12 +30,7 @@ jest.mock('../../../repositories/microtasksRepository', () => ({
   MicrotaskGenerationError: class extends Error {},
 }));
 
-jest.mock('../../../repositories/assignmentsRepository', () => ({
-  markAssignmentCompleted: jest.fn(),
-}));
-
 const mockFetch = jest.mocked(fetchMicrotasks);
-const mockMarkAssignmentCompleted = jest.mocked(markAssignmentCompleted);
 const mockGenerate = jest.mocked(requestMicrotaskGeneration);
 const mockSetCompleted = jest.mocked(setMicrotaskCompleted);
 
@@ -80,8 +72,6 @@ beforeEach(() => {
   mockGenerate.mockReset();
   mockSetCompleted.mockReset();
   mockSetCompleted.mockResolvedValue(false);
-  mockMarkAssignmentCompleted.mockReset();
-  mockMarkAssignmentCompleted.mockResolvedValue();
 
   mockFetch.mockResolvedValue([]);
   mockGenerate.mockResolvedValue({
@@ -609,7 +599,8 @@ describe('AssignmentMicrotasks selection and undo', () => {
   });
 });
 describe('completing the assignment from its microtasks (#197)', () => {
-  it('completes the assignment once the last task is done', async () => {
+  // The database completes the assignment; the screen just updates.
+  it('updates the screen once the last task is done', async () => {
     const onAssignmentCompleted = jest.fn();
 
     mockFetch.mockResolvedValue([
@@ -632,7 +623,6 @@ describe('completing the assignment from its microtasks (#197)', () => {
     await waitFor(() => {
       expect(onAssignmentCompleted).toHaveBeenCalledTimes(1);
     });
-    expect(mockMarkAssignmentCompleted).toHaveBeenCalledWith(assignment.id);
   });
 
   it('leaves the assignment open while other tasks remain', async () => {
@@ -642,14 +632,21 @@ describe('completing the assignment from its microtasks (#197)', () => {
     ]);
     mockSetCompleted.mockResolvedValueOnce(true);
 
-    await render(<AssignmentMicrotasks assignment={assignment} />);
+    const onAssignmentCompleted = jest.fn();
+
+    await render(
+      <AssignmentMicrotasks
+        assignment={assignment}
+        onAssignmentCompleted={onAssignmentCompleted}
+      />,
+    );
 
     await fireEvent.press(
       await screen.findByRole('button', { name: 'Mark Step 1 complete' }),
     );
 
     expect(await screen.findByText('1 / 2 tasks')).toBeTruthy();
-    expect(mockMarkAssignmentCompleted).not.toHaveBeenCalled();
+    expect(onAssignmentCompleted).not.toHaveBeenCalled();
   });
 });
 

@@ -85,6 +85,37 @@ export const styles = StyleSheet.create({
     color: '#424758',
   },
 
+  appTourSection: {
+    marginTop: 24,
+    alignItems: 'center',
+    gap: 8,
+  },
+
+  appTourButton: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 22,
+    backgroundColor: colors.mistGreen,
+  },
+
+  appTourText: {
+    fontFamily: fonts.body.medium,
+    fontSize: 14,
+    color: colors.deepOlive,
+  },
+
+  appTourCaption: {
+    fontFamily: fonts.body.regular,
+    fontSize: 12,
+    color: colors.mutedGrayGreen,
+    textAlign: 'center',
+  },
+
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.22)',

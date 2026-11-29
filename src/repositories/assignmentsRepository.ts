@@ -226,7 +226,7 @@ export async function fetchAssignmentById(
   };
 }
 /**
- * Mark an assignment complete, e.g. once all its microtasks are done (#197).
+ * Mark an assignment complete, e.g. when it's swiped done on List (#199).
  * The database records when it was completed.
  */
 export async function markAssignmentCompleted(assignmentId: string): Promise<void> {

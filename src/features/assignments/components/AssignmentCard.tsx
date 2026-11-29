@@ -113,7 +113,11 @@ export function AssignmentCard({
           ? `${assignment.title}. Course: ${courseLabel}. ${getAhead ? 'Get ahead. ' : ''}${dueLabel}.`
           : `${assignment.title}. ${priority ? `${PRIORITY_ACCESSIBILITY_LABELS[priority]}. ` : ''}Course: ${courseLabel}. ${dueLabel}. ${description}. ${completionPercent}% complete.`
       }
-      accessibilityHint="Opens assignment details"
+      accessibilityHint={
+        isHome
+          ? 'Opens task selection for a study session'
+          : 'Opens assignment details'
+      }
       accessibilityActions={onMarkDone ? [{ name: 'markDone', label: 'Mark done' }] : undefined}
       onAccessibilityAction={(event) => {
         if (event.nativeEvent.actionName === 'markDone') onMarkDone?.();
@@ -121,6 +125,7 @@ export function AssignmentCard({
       onPress={() =>
         navigation.navigate('AssignmentDetails', {
           assignmentId: assignment.id,
+          ...(isHome ? { selectTasks: true } : {}),
         })
       }
       style={({ pressed }) => [
