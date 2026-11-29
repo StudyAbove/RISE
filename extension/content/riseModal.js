@@ -204,6 +204,7 @@ const RiseModal = (() => {
 
     syllabusMissingSummary: () => `
       <div class="dialog dialog--centered" role="dialog" aria-modal="true" aria-labelledby="rise-title">
+        <div class="brand"><img src="${asset('images/rise-logo.svg')}" alt="">Rise</div>
         <h2 class="title title--large" id="rise-title">Review complete</h2>
         <section class="syllabus-warning" role="alert">
           <div class="syllabus-warning__label">Warning</div>
