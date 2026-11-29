@@ -13,6 +13,7 @@ import { z } from 'npm:zod@4.6.7';
 
 import {
   buildMicrotaskPrompt,
+  buildTitleOnlyPlan,
   InvalidMicrotaskPlanError,
   MAX_MICROTASK_PLAN_MINUTES,
   MICROTASK_SYSTEM_PROMPT,
@@ -293,20 +294,24 @@ Deno.serve(async (req) => {
       }, 503);
     }
 
-    const plan = await askClaude(
-      new Anthropic({
-        apiKey,
-        maxRetries: 0,
-        timeout: 60_000,
-      }),
-      {
-        title: assignment.title,
-        description: assignment.description,
-        courseName: assignment.courses?.name ?? null,
-        courseCode: assignment.courses?.code ?? null,
-        estimatedMinutes: totalMinutes,
-      },
-    );
+    const assignmentToBreakDown: AssignmentToBreakDown = {
+      title: assignment.title,
+      description: assignment.description,
+      courseName: assignment.courses?.name ?? null,
+      courseCode: assignment.courses?.code ?? null,
+      estimatedMinutes: totalMinutes,
+    };
+
+    const plan =
+      buildTitleOnlyPlan(assignmentToBreakDown) ??
+      await askClaude(
+        new Anthropic({
+          apiKey,
+          maxRetries: 0,
+          timeout: 60_000,
+        }),
+        assignmentToBreakDown,
+      );
 
     if (plan.status === 'insufficient_information') {
       return jsonResponse({

@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import {
   buildMicrotaskPrompt,
+  buildTitleOnlyPlan,
   InvalidMicrotaskPlanError,
   readMicrotaskPlan,
 } from '../microtaskRequest';
@@ -244,5 +245,27 @@ describe('readMicrotaskPlan', () => {
 
     expect(() => readMicrotaskPlan({ status: 'ready', tasks }, 120))
       .toThrow('Each task must take between 1 and 90 whole minutes.');
+  });
+});
+
+describe('buildTitleOnlyPlan (#198)', () => {
+  const assignment = {
+    title: 'Chapter 4 Worksheet',
+    description: null,
+    courseName: 'Statistics',
+    courseCode: 'STAT 108',
+    estimatedMinutes: 120,
+  };
+
+  it('makes one task for the whole estimate when there is no description', () => {
+    expect(buildTitleOnlyPlan(assignment)).toEqual({
+      status: 'ready',
+      tasks: [{ title: 'Complete Chapter 4 Worksheet', minutes: 120 }],
+    });
+    expect(buildTitleOnlyPlan({ ...assignment, description: '   ' })?.tasks).toHaveLength(1);
+  });
+
+  it('leaves assignments with a description to the AI', () => {
+    expect(buildTitleOnlyPlan({ ...assignment, description: 'Do problems 1-10.' })).toBeNull();
   });
 });

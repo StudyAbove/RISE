@@ -19,6 +19,7 @@ import {
   ASSIGNMENT_KINDS,
   buildEstimatePrompt,
   ESTIMATE_SYSTEM_PROMPT,
+  isTitleOnly,
   readEstimates,
   type AssignmentToEstimate,
 } from './estimateRequest.ts';
@@ -137,6 +138,7 @@ Deno.serve(async (req) => {
         })),
       ),
       batch.map((row) => row.id),
+      batch.filter((row) => isTitleOnly(row.description)).map((row) => row.id),
     );
 
     const estimatedAt = new Date().toISOString();

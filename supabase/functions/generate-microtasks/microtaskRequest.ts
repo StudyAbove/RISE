@@ -96,6 +96,24 @@ export function buildMicrotaskPrompt(
   })}`;
 }
 
+// With only a title there's nothing for the AI to break down, so the plan is
+// a single task covering the whole estimate (#198).
+export function buildTitleOnlyPlan(
+  assignment: AssignmentToBreakDown,
+): MicrotaskPlan | null {
+  if (assignment.description?.trim()) return null;
+
+  validateTotalMinutes(assignment.estimatedMinutes);
+
+  return {
+    status: 'ready',
+    tasks: [{
+      title: `Complete ${assignment.title.trim()}`.slice(0, 200),
+      minutes: assignment.estimatedMinutes,
+    }],
+  };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
