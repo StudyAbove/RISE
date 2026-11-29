@@ -9,7 +9,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '../../theme/colors';
-import { textStyles } from '../../theme/typography';
+import { fonts, textStyles } from '../../theme/typography';
 import { TOUR_STEPS } from './tourSteps';
 
 type Props = {
@@ -99,6 +99,24 @@ export function AppTourOverlay({
                   {stepIndex + 1} of {TOUR_STEPS.length}
                 </Text>
 
+                <View
+                  style={styles.progressTrack}
+                  accessible={false}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                >
+                  {TOUR_STEPS.map((item, index) => (
+                    <View
+                      key={item.tab}
+                      style={[
+                        styles.progressSegment,
+                        index < stepIndex && styles.progressCompleted,
+                        index === stepIndex && styles.progressCurrent,
+                      ]}
+                    />
+                  ))}
+                </View>
+
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Skip app tour"
@@ -181,12 +199,34 @@ const styles = StyleSheet.create({
   },
   cardContent: {
     padding: 20,
-    gap: 14,
+    gap: 10,
   },
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 12,
+    paddingBottom: 4,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.mistGreen,
+  },
+  progressTrack: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  progressSegment: {
+    flex: 1,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.mistGreen,
+  },
+  progressCompleted: {
+    backgroundColor: colors.eucalyptus,
+  },
+  progressCurrent: {
+    backgroundColor: colors.butterYellow,
   },
   counter: {
     ...textStyles.caption,
@@ -198,7 +238,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   skipText: {
-    ...textStyles.link,
+    fontFamily: fonts.body.semiBold,
+    fontSize: 15,
     color: colors.deepOlive,
   },
   title: {
@@ -220,7 +261,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: 16,
     paddingVertical: 12,
-    borderRadius: 14,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -231,7 +272,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.mistGreen,
   },
   buttonText: {
-    ...textStyles.link,
+    fontFamily: fonts.heading.bold,
+    fontSize: 16,
     color: colors.deepOlive,
     textAlign: 'center',
   },

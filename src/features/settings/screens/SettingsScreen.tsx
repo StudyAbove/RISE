@@ -19,6 +19,7 @@ import WarningIcon from '../../../../assets/icons/warning.svg';
 import DeleteAccountIcon from '../../../../assets/icons/settings-delete-account.svg';
 import CalendarIcon from '../../../../assets/icons/settings-calendar.svg';
 import SettingsChevronIcon from '../../../../assets/icons/settings-chevron-right.svg';
+import AppTourIcon from '../../../../assets/icons/settings-app-tour.svg';
 
 import {
   BackButton,
@@ -576,26 +577,7 @@ export function SettingsScreen() {
 
         <NotificationSettingsRow />
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Replay app tour"
-          onPress={() => {
-            requestAppTourReplay();
-            navigation.navigate('MainTabs', { screen: 'Home' });
-          }}
-          style={({ pressed }) => [
-            styles.logoutCard,
-            pressed && styles.pressed,
-          ]}
-        >
-          <Text style={[styles.logoutText, { flex: 1 }]}>
-            App tour
-          </Text>
 
-          <View style={styles.settingsChevronContainer}>
-            <SettingsChevronIcon width={24} height={24} />
-          </View>
-        </Pressable>
 
         <Pressable
           style={({
@@ -629,6 +611,30 @@ export function SettingsScreen() {
             Logout
           </Text>
         </Pressable>
+
+        <View style={styles.appTourSection}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Replay app tour"
+            onPress={() => {
+              requestAppTourReplay();
+              navigation.navigate('MainTabs', { screen: 'Home' });
+            }}
+            style={({ pressed }) => [
+              styles.appTourButton,
+              pressed && styles.pressed,
+            ]}
+          >
+            <AppTourIcon width={18} height={18} />
+            <Text style={styles.appTourText}>
+              App Tour
+            </Text>
+          </Pressable>
+
+          <Text style={styles.appTourCaption}>
+            Get to know RISE again.
+          </Text>
+        </View>
       </View>
 
       <CalendarConnectionModal
