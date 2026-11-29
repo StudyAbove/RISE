@@ -417,8 +417,14 @@ const RiseCanvasApi = (() => {
     const url = new URL(file.url, origin);
     if (url.protocol !== 'https:') return null;
 
-    const response = await fetch(url.href, { credentials: url.origin === origin ? 'include' : 'omit' });
-    if (!response.ok) throw new Error(`Canvas could not download an attached file (HTTP ${response.status}).`);
+    // Canvas file links carry their own access key and redirect to Canvas's
+    // file storage on another domain, which refuses requests sent with cookies.
+    // Try without them first, then with them for links that need the session.
+    let response = await fetch(url.href, { credentials: 'omit' }).catch(() => null);
+    if (!response?.ok && url.origin === origin) {
+      response = await fetch(url.href, { credentials: 'include' });
+    }
+    if (!response?.ok) throw new Error(`Canvas could not download "${name}" (HTTP ${response?.status ?? 'blocked'}).`);
 
     const blob = await response.blob();
     return blob.size && blob.size <= MAX_SYLLABUS_FILE_BYTES ? { name, blob } : null;

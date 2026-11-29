@@ -217,8 +217,11 @@ async function readAttachedFiles(origin, assignments) {
         }
 
         await callRiseFormData(form, 'readAssignmentFiles', token);
-      } catch {
-        // Try this assignment again on the next sync.
+      } catch (error) {
+        // Try this assignment again on the next sync. Saved so a problem can
+        // be found from the extension's service worker console.
+        console.warn('Rise could not read attached files:', error);
+        await chrome.storage.local.set({ lastFileReadError: { at: new Date().toISOString(), message: error.message } });
       }
     }
   } finally {
