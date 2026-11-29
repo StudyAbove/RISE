@@ -1,11 +1,16 @@
 import { useCallback, useRef, useState } from 'react';
-import type { Text } from 'react-native';
+import { Text } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { startOfWeek } from 'date-fns';
 
 import { TabPageHeader } from '../../../components/TabPageHeader';
 import { TabScreenScrollView } from '../../../components/TabScreenScrollView';
 import { getTotalStudySeconds } from '../../../repositories/studySessionsRepository';
+import {
+  fetchAnalyticsDisabled,
+  loadAnalyticsDisabled,
+} from '../../settings/services/analyticsPreferenceService';
+import { ANALYTICS_OFF_MESSAGE } from '../../settings/analyticsCopy';
 import { StudyTimeCard } from '../components/StudyTimeCard';
 import { styles } from './AnalyticsScreen.styles';
 
@@ -13,24 +18,47 @@ import { styles } from './AnalyticsScreen.styles';
  * Main page of the Analytics tab. Has the same sky, title and subtitle as
  * Study Plan and List, from the Figma "Analytics Overview" screen. The charts
  * come in the analytics stories.
+ *
+ * While the student has Analytics turned off in Settings, it says so in place
+ * of their progress.
  */
 export function AnalyticsScreen() {
   const titleRef = useRef<Text>(null);
   const [studySeconds, setStudySeconds] = useState<number | null>(null);
+  const [analyticsDisabled, setAnalyticsDisabled] = useState(loadAnalyticsDisabled);
 
   // This week's recorded study time (#49), from Monday, reloaded each time
-  // the tab opens so a session that just ended counts.
+  // the tab opens so a session that just ended counts. The Analytics choice
+  // is checked each time too, since it may have just changed in Settings or
+  // on another device.
   useFocusEffect(
     useCallback(() => {
       let active = true;
 
-      getTotalStudySeconds(startOfWeek(new Date(), { weekStartsOn: 1 }))
-        .then((seconds) => {
-          if (active) setStudySeconds(seconds);
+      function loadStudyTime() {
+        getTotalStudySeconds(startOfWeek(new Date(), { weekStartsOn: 1 }))
+          .then((seconds) => {
+            if (active) setStudySeconds(seconds);
+          })
+          .catch((error: Error) => {
+            console.log('Could not load study time:', error.message);
+            if (active) setStudySeconds(null);
+          });
+      }
+
+      const disabledOnDevice = loadAnalyticsDisabled();
+      setAnalyticsDisabled(disabledOnDevice);
+
+      if (!disabledOnDevice) loadStudyTime();
+
+      fetchAnalyticsDisabled()
+        .then((disabled) => {
+          if (!active) return;
+          setAnalyticsDisabled(disabled);
+          if (disabledOnDevice && !disabled) loadStudyTime();
         })
         .catch((error: Error) => {
-          console.log('Could not load study time:', error.message);
-          if (active) setStudySeconds(null);
+          console.log('Could not load analytics preference:', error.message);
         });
 
       return () => {
@@ -46,7 +74,11 @@ export function AnalyticsScreen() {
         subtitle="Your progress tells a bigger story."
         titleRef={titleRef}
       />
-      <StudyTimeCard seconds={studySeconds} />
+      {analyticsDisabled ? (
+        <Text style={styles.offMessage}>{ANALYTICS_OFF_MESSAGE}</Text>
+      ) : (
+        <StudyTimeCard seconds={studySeconds} />
+      )}
     </TabScreenScrollView>
   );
 }

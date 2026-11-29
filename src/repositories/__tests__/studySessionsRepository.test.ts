@@ -13,6 +13,13 @@ jest.mock('../../lib/devFlags', () => ({
   },
 }));
 
+// Lets each test turn Analytics off.
+let mockAnalyticsDisabled = false;
+
+jest.mock('../../features/settings/services/analyticsPreferenceService', () => ({
+  loadAnalyticsDisabled: () => mockAnalyticsDisabled,
+}));
+
 // Records each step of the query; awaiting it gives mockResult.
 let mockResult: { data: unknown; error: unknown } = { data: null, error: null };
 const mockFrom = jest.fn();
@@ -62,6 +69,7 @@ const session = {
 beforeEach(() => {
   jest.clearAllMocks();
   mockDevFlags.skipAuth = false;
+  mockAnalyticsDisabled = false;
   mockResult = { data: null, error: null };
 });
 
@@ -92,6 +100,13 @@ describe('recordStudySession (#49)', () => {
     mockResult = { data: null, error: saveError };
 
     await expect(recordStudySession(session)).rejects.toBe(saveError);
+  });
+
+  it('does not save while Analytics is off', async () => {
+    mockAnalyticsDisabled = true;
+
+    await expect(recordStudySession(session)).resolves.toBe(false);
+    expect(mockFrom).not.toHaveBeenCalled();
   });
 
   it('does not save while the login skip is on', async () => {

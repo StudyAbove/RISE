@@ -27,6 +27,7 @@ import {
 import { CanvasSettingsRow } from '../../canvas/components/CanvasSettingsRow';
 import { NotificationSettingsRow } from '../components/NotificationSettingsRow';
 import { AccountSettingsRow } from '../components/AccountSettingsRow';
+import { AnalyticsSettingsRow } from '../components/AnalyticsSettingsRow';
 import { useNavigation } from '@react-navigation/native';
 import { requestAppTourReplay } from '../../appTour/AppTourController';
 
@@ -576,6 +577,8 @@ export function SettingsScreen() {
         </View>
 
         <NotificationSettingsRow />
+
+        <AnalyticsSettingsRow />
 
 
 

@@ -1,9 +1,21 @@
 import { StyleSheet } from 'react-native';
 
+import { colors } from '../../../theme/colors';
+import { fonts } from '../../../theme/typography';
+
 // Same side and bottom spacing as Study Plan and List.
 export const styles = StyleSheet.create({
   container: {
     paddingHorizontal: 18,
     paddingBottom: 36,
+  },
+  // Shown in place of the charts while Analytics is off in Settings.
+  offMessage: {
+    marginTop: 8,
+    fontFamily: fonts.body.regular,
+    fontSize: 16,
+    lineHeight: 22,
+    color: colors.deepOlive,
+    textAlign: 'center',
   },
 });

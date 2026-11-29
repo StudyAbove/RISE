@@ -9,3 +9,11 @@
  */
 export const DEV_SKIP_AUTH =
   __DEV__ && process.env.EXPO_PUBLIC_DEV_SKIP_AUTH === 'true';
+
+/**
+ * Saves the Analytics choice on this device only instead of the Supabase
+ * profile, so it can be tested before the analytics_disabled migration is
+ * deployed. Turn on with EXPO_PUBLIC_DEV_LOCAL_ANALYTICS_PREFERENCE=true in .env.
+ */
+export const DEV_LOCAL_ANALYTICS_PREFERENCE =
+  __DEV__ && process.env.EXPO_PUBLIC_DEV_LOCAL_ANALYTICS_PREFERENCE === 'true';
