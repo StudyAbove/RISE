@@ -140,10 +140,10 @@ const RiseModal = (() => {
     syllabusMethod: () => `
       <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rise-title">
         <div class="brand brand--start"><img src="${asset('images/rise-logo.svg')}" alt="">Rise</div>
-        <h2 class="title title--start" id="rise-title">To save syllabi information:</h2>
+        <h2 class="title title--start" id="rise-title">Extract Syllabus Information</h2>
         <div class="syllabus-method-options">
-          <button class="button" type="button" data-action="manual">Manually Type</button>
-          <button class="button" type="button" data-action="ai">AI Pull</button>
+          <button class="button" type="button" data-action="manual">Manual Input</button>
+          <button class="button" type="button" data-action="ai">AI Extract</button>
         </div>
         <p class="error" role="alert" data-slot="method-error" hidden></p>
       </div>`,
@@ -516,7 +516,7 @@ const RiseModal = (() => {
       return prefetchPromise;
     }
     // Use the decision screen time to warm every selected class; keyboard
-    // users get the same prefetch when AI Pull receives focus.
+    // users get the same prefetch when AI Extract receives focus.
     aiButton.addEventListener('pointerenter', prefetchSelectedCourses, { once: true });
     aiButton.addEventListener('focus', prefetchSelectedCourses, { once: true });
 
@@ -544,7 +544,7 @@ const RiseModal = (() => {
         errorText.hidden = false;
         aiButton.disabled = false;
         manualButton.disabled = false;
-        button.textContent = mode === 'manual' ? 'Manually Type' : 'AI Pull';
+        button.textContent = mode === 'manual' ? 'Manual Input' : 'AI Extract';
       }
     }
 

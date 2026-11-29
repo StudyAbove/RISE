@@ -142,7 +142,7 @@ function addTopicRow(container, value = {}, evidence = '') {
 function render(flow) {
   content.replaceChildren();
   if (!flow?.courses?.length) {
-    content.append(el('h1', {}, 'Find a class syllabus'), el('p', {}, 'On a Canvas page, choose Manually Type or AI Pull to start. Then follow the prompts here.'));
+    content.append(el('h1', {}, 'Find a class syllabus'), el('p', {}, 'On a Canvas page, choose Manual Input or AI Extract to start. Then follow the prompts here.'));
     return;
   }
   const course = flow.courses[flow.index];

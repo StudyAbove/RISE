@@ -228,7 +228,7 @@ function getOrStartSyllabusCourseScan(origin, course) {
     const storageKey = `syllabusScanPrefetch:${key}`;
     const { [storageKey]: cached } = await chrome.storage.local.get(storageKey);
     // This short-lived local handoff lets a scan started from the Canvas
-    // decision screen survive service-worker suspension before AI Pull.
+    // decision screen survive service-worker suspension before AI Extract.
     if (cached?.review && Date.now() - cached.at < 4 * 60 * 60 * 1000) return cached.review;
 
     const collected = await RiseCanvasApi.collectSyllabusSources(origin, course.canvasCourseId);
@@ -447,7 +447,7 @@ const messageHandlers = {
   },
 
   async startSyllabusSourceFlow({ courses, mode = 'ai' }, sender) {
-    if (!sender.tab?.id) throw new Error('Open Canvas in a browser tab to start AI Pull.');
+    if (!sender.tab?.id) throw new Error('Open Canvas in a browser tab to start AI Extract.');
     // Open the side panel directly from the user's click before doing async work.
     const opening = chrome.sidePanel.open({ tabId: sender.tab.id });
     const flow = {
@@ -484,7 +484,7 @@ const messageHandlers = {
       canvasCourseId: String(course.canvasCourseId),
       name: course.name ?? course.code ?? 'Class',
     }));
-    // Start prefetching before the user clicks AI Pull; the active flow reuses
+    // Start prefetching before the user clicks AI Extract; the active flow reuses
     // these promises instead of making duplicate Canvas or OpenAI requests.
     prefetchSyllabusCourses(origin, normalizedCourses);
     return { started: true, courseCount: normalizedCourses.length };
@@ -514,7 +514,7 @@ const messageHandlers = {
   async captureSyllabusPage() {
     const { syllabusSourceFlow: flow } = await chrome.storage.local.get('syllabusSourceFlow');
     const course = flow?.courses?.[flow.index];
-    if (!course) throw new Error('There is no active syllabus search. Start AI Pull from Canvas.');
+    if (!course) throw new Error('There is no active syllabus search. Start AI Extract from Canvas.');
 
     if (flow.mode === 'manual') {
       const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
