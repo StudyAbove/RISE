@@ -98,7 +98,28 @@ function addOfficeRow(container, value = {}, evidence = '') {
   row.append(labeledControl('End time', 'end_time', value.end_time, 'time'));
   row.append(labeledControl('By appointment / booking required', 'required_booking', value.required_booking, 'checkbox'));
   row.append(el('p', { class: 'field-hint' }, 'Check this even when no booking link is available.'));
-  row.append(labeledControl('Booking link', 'booking_link', value.booking_link, 'url'));
+  const bookingField = labeledControl('Appointment or Zoom link', 'booking_link', value.booking_link, 'url');
+  const bookingInput = bookingField.querySelector('input');
+  const bookingPreview = el('a', {
+    class: 'booking-link-preview',
+    target: '_blank',
+    rel: 'noopener noreferrer',
+  }, 'Open appointment or Zoom link');
+  bookingPreview.hidden = true;
+  const updateBookingPreview = () => {
+    try {
+      const url = new URL(bookingInput.value.trim());
+      if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Unsupported booking URL.');
+      bookingPreview.href = url.href;
+      bookingPreview.hidden = false;
+    } catch {
+      bookingPreview.removeAttribute('href');
+      bookingPreview.hidden = true;
+    }
+  };
+  bookingInput.addEventListener('input', updateBookingPreview);
+  updateBookingPreview();
+  row.append(bookingField, bookingPreview);
   appendEvidence(row, evidence);
   const remove = el('button', { class: 'secondary remove', type: 'button' }, 'Remove office hour');
   remove.addEventListener('click', () => row.remove());
@@ -156,7 +177,11 @@ function render(flow) {
     return;
   }
   if (flow.status === 'discovering') {
-    content.append(el('h2', {}, 'Finding a Likely Syllabus'), el('p', {}, 'Checking this Canvas course for syllabus pages, files, and linked documents…'));
+    content.append(el('h2', {}, 'Finding a Page for Manual Entry'), el('p', {}, 'Checking this Canvas course for a page where you can enter details manually…'));
+    return;
+  }
+  if (flow.status === 'scanning') {
+    content.append(el('h2', {}, 'Scanning This Class'), el('p', {}, 'Reading the selected class’s course homepage, syllabus page, Syllabus module, and documents linked there…'));
     return;
   }
   if (flow.status === 'choose-source' && flow.captured) {
@@ -241,12 +266,30 @@ async function chooseSource(attachmentIndex, control) {
 function renderReview(flow, course, review) {
   const info = review.syllabusInfo ?? {};
   const evidence = info.evidence ?? {};
-  content.append(
-    el('h2', {}, flow.mode === 'manual' ? 'Enter Syllabus Information' : 'Review Pulled Information'),
-    el('p', {}, flow.mode === 'manual'
-      ? 'Type the details from this class’s syllabus.'
-      : `Source: ${review.sourceName || 'Selected page'} (${review.sourceType || 'page'}). Correct anything that needs editing.`),
-  );
+  content.append(el('h2', {}, flow.mode === 'manual' ? 'Enter Syllabus Information' : 'Review Pulled Information'));
+  if (flow.mode === 'manual') {
+    content.append(el('p', {}, 'Type the details from this class’s syllabus.'));
+  } else {
+    const sourceNote = el('p', {});
+    if (review.sourceUrl) {
+      sourceNote.append(document.createTextNode(
+        `Scanned ${review.scannedSourceCount ?? 0} Canvas sources and ${review.scannedDocumentCount ?? 0} documents. Most information was found on `,
+      ));
+      const sourceLink = el('a', {
+        class: 'source-document-link',
+        href: review.sourceUrl,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+      }, review.sourceName || 'the source page');
+      sourceNote.append(sourceLink, document.createTextNode(` (${review.sourceType || 'Canvas page'}).`));
+    } else {
+      sourceNote.textContent = review.processingError
+        ? `Automatic scan failed: ${review.processingError}. You can still enter or correct the information below.`
+        : 'No source page clearly supported the extracted information. Review and correct the fields below.';
+    }
+    content.append(sourceNote);
+    if (review.scanNote) content.append(el('p', { class: 'field-hint' }, review.scanNote));
+  }
   const form = el('form');
   const professorName = field(form, 'Professor name', 'professor_name', info.professor_name);
   appendEvidence(professorName.closest('label'), evidence.professor_name);
