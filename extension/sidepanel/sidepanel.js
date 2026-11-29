@@ -165,7 +165,9 @@ function render(flow) {
 
   content.append(el('div', { class: 'step' }, `CLASS ${flow.index + 1} OF ${flow.courses.length}`));
   const courseTitle = el('h1', { class: 'course-title' }, course.name);
-  if (flow.mode === 'manual') {
+  // Manual Input always offers the skip button; AI Extract offers it on the
+  // review form, since the automatic scan skips the "Not posted yet" step.
+  if (flow.mode === 'manual' || flow.status === 'review') {
     const titleRow = el('div', { class: 'course-title-row' });
     titleRow.append(courseTitle, makeSkipButton('manual-skip', 'Syllabus not Posted'));
     content.append(titleRow);

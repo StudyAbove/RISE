@@ -11,6 +11,8 @@ const AUTO_SYNC_ALARM = 'rise-auto-sync';
 // opening Canvas not to start another one.
 const AUTO_SYNC_MINUTES = 30;
 const SYNC_FRESH_MS = 10 * 60 * 1000;
+// How long a Canvas "does this class have a syllabus?" check is reused.
+const SYLLABUS_PRESENCE_TTL_MS = 6 * 60 * 60 * 1000;
 
 let syncInProgress = null;
 const syllabusCourseScans = new Map();
@@ -293,6 +295,36 @@ function prefetchSyllabusCourses(origin, courses) {
   return Promise.all(workers);
 }
 
+/**
+ * Classes whose syllabus RISE could not find, kept so the popup can warn about
+ * them even after the student saves details for the class by hand.
+ */
+async function rememberSyllabusNotFound(course) {
+  const { syllabusNotFound = {} } = await chrome.storage.local.get('syllabusNotFound');
+  syllabusNotFound[course.courseId] = {
+    courseId: course.courseId,
+    canvasCourseId: course.canvasCourseId,
+    name: course.name,
+    code: course.code,
+    term: course.term,
+  };
+  await chrome.storage.local.set({ syllabusNotFound });
+}
+
+async function forgetSyllabusNotFound(courseId) {
+  const { syllabusNotFound = {} } = await chrome.storage.local.get('syllabusNotFound');
+  if (!(courseId in syllabusNotFound)) return;
+  delete syllabusNotFound[courseId];
+  await chrome.storage.local.set({ syllabusNotFound });
+}
+
+/** Adds a class to the "Syllabus not found" warning list once. */
+function withSkippedCourse(skippedCourses, course) {
+  const list = skippedCourses ?? [];
+  if (list.some((skipped) => skipped.courseId === course.courseId)) return list;
+  return [...list, { courseId: course.courseId, name: course.name }];
+}
+
 async function scanCurrentCourseSyllabus(flow) {
   const course = flow.courses[flow.index];
   const scanning = { ...flow, status: 'scanning', suggestion: null, review: null, homeOpened: false };
@@ -306,18 +338,27 @@ async function scanCurrentCourseSyllabus(flow) {
     };
     syllabusCourseScans.delete(scanKey);
     await chrome.storage.local.remove(`syllabusScanPrefetch:${scanKey}`);
+    // A class whose scan finds no syllabus still opens the review form, and is
+    // also listed in the "Syllabus not found" warning when the flow finishes.
+    const notFound = review.hasSyllabus === false;
+    const skippedCourses = notFound
+      ? withSkippedCourse(scanning.skippedCourses, course)
+      : scanning.skippedCourses;
+    await (notFound ? rememberSyllabusNotFound(course) : forgetSyllabusNotFound(course.courseId));
     await chrome.storage.local.set({
-      syllabusSourceFlow: { ...scanning, status: 'review', review },
+      syllabusSourceFlow: { ...scanning, status: 'review', review, skippedCourses },
       syllabusSourceError: null,
     });
     if (review.sourceUrl && flow.tabId) {
       await chrome.tabs.update(flow.tabId, { url: review.sourceUrl }).catch(() => {});
     }
   } catch (error) {
+    await rememberSyllabusNotFound(course);
     await chrome.storage.local.set({
       syllabusSourceFlow: {
         ...scanning,
         status: 'review',
+        skippedCourses: withSkippedCourse(scanning.skippedCourses, course),
         review: {
           ...course,
           aiPull: true,
@@ -429,8 +470,59 @@ const messageHandlers = {
     });
   },
 
+  /**
+   * Tracked classes with no syllabus: ones Canvas shows no syllabus for, plus
+   * ones whose syllabus RISE could not find during AI Extract or that the
+   * student marked as not posted. Checked in Canvas, not the RISE database.
+   */
   async listMissingSyllabusCourses() {
-    return callRise({ action: 'missingSyllabusCourses' }, await getToken());
+    const {
+      canvasOrigin,
+      syllabusNotFound = {},
+      syllabusPresence = {},
+    } = await chrome.storage.local.get(['canvasOrigin', 'syllabusNotFound', 'syllabusPresence']);
+    const origin = canvasOrigin || self.RISE_CONFIG.canvasUrl;
+
+    let tracked;
+    try {
+      tracked = (await messageHandlers.listCourses({ origin })).filter((course) => course.syncEnabled);
+    } catch (error) {
+      // Without Canvas we can't see which classes are tracked, so show what we remember.
+      const remembered = Object.values(syllabusNotFound);
+      if (remembered.length) return { courses: remembered };
+      throw new Error('Open Canvas and sign in to check your classes for a syllabus.');
+    }
+
+    const now = Date.now();
+    const presence = { ...syllabusPresence };
+    const queue = tracked.filter((course) => !(course.courseId in syllabusNotFound));
+    let cursor = 0;
+    await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
+      while (cursor < queue.length) {
+        const course = queue[cursor++];
+        const cached = presence[course.courseId];
+        if (cached && now - cached.at < SYLLABUS_PRESENCE_TTL_MS) continue;
+        try {
+          const found = await RiseCanvasApi.findLikelySyllabusPath(origin, course.canvasCourseId);
+          presence[course.courseId] = { at: now, found: Boolean(found) };
+        } catch {
+          // Leave the class unlisted if Canvas couldn't be checked this time.
+        }
+      }
+    }));
+    await chrome.storage.local.set({ syllabusPresence: presence });
+
+    return {
+      courses: tracked
+        .filter((course) => course.courseId in syllabusNotFound || presence[course.courseId]?.found === false)
+        .map((course) => ({
+          courseId: course.courseId,
+          canvasCourseId: course.canvasCourseId,
+          name: course.name,
+          code: course.code,
+          term: course.term,
+        })),
+    };
   },
 
   async saveCourseChoices({ choices }) {
@@ -591,6 +683,7 @@ const messageHandlers = {
     const course = flow?.courses?.[flow.index];
     if (!course || flow.status !== 'review') throw new Error('Pull the syllabus before saving its details.');
     await callRise({ action: 'saveManualSyllabus', courseId: course.courseId, syllabusInfo }, await getToken());
+    if (flow.review?.hasSyllabus === true) await forgetSyllabusNotFound(course.courseId);
     const nextIndex = flow.index + 1;
     if (nextIndex >= flow.courses.length) {
       await chrome.storage.local.set({ syllabusSourceFlow: { ...flow, status: 'done', review: null } });
@@ -604,10 +697,8 @@ const messageHandlers = {
   async skipSyllabusSourceFlow() {
     const { syllabusSourceFlow: flow } = await chrome.storage.local.get('syllabusSourceFlow');
     if (!flow?.courses?.[flow.index]) throw new Error('There is no active class to skip.');
-    const skippedCourses = [
-      ...(flow.skippedCourses ?? []),
-      { courseId: flow.courses[flow.index].courseId, name: flow.courses[flow.index].name },
-    ];
+    const skippedCourses = withSkippedCourse(flow.skippedCourses, flow.courses[flow.index]);
+    await rememberSyllabusNotFound(flow.courses[flow.index]);
     const nextIndex = flow.index + 1;
     await chrome.storage.local.remove('syllabusSourceError');
     if (nextIndex >= flow.courses.length) {
