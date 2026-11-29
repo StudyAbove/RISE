@@ -70,7 +70,7 @@ function savedTask(
 beforeEach(() => {
   mockFetch.mockReset();
   mockGenerate.mockReset();
-    mockSetCompleted.mockReset();
+  mockSetCompleted.mockReset();
   mockSetCompleted.mockResolvedValue(false);
 
   mockFetch.mockResolvedValue([]);
@@ -598,6 +598,58 @@ describe('AssignmentMicrotasks selection and undo', () => {
     ).toBeTruthy();
   });
 });
+describe('completing the assignment from its microtasks (#197)', () => {
+  // The database completes the assignment; the screen just updates.
+  it('updates the screen once the last task is done', async () => {
+    const onAssignmentCompleted = jest.fn();
+
+    mockFetch.mockResolvedValue([
+      savedTask(),
+      savedTask({ id: 'task-2', title: 'Write the conclusion', position: 2, completed: true }),
+    ]);
+    mockSetCompleted.mockResolvedValueOnce(true);
+
+    await render(
+      <AssignmentMicrotasks
+        assignment={{ ...assignment, dueAt: null }}
+        onAssignmentCompleted={onAssignmentCompleted}
+      />,
+    );
+
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Mark Step 1 complete' }),
+    );
+
+    await waitFor(() => {
+      expect(onAssignmentCompleted).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('leaves the assignment open while other tasks remain', async () => {
+    mockFetch.mockResolvedValue([
+      savedTask(),
+      savedTask({ id: 'task-2', title: 'Write the conclusion', position: 2 }),
+    ]);
+    mockSetCompleted.mockResolvedValueOnce(true);
+
+    const onAssignmentCompleted = jest.fn();
+
+    await render(
+      <AssignmentMicrotasks
+        assignment={assignment}
+        onAssignmentCompleted={onAssignmentCompleted}
+      />,
+    );
+
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Mark Step 1 complete' }),
+    );
+
+    expect(await screen.findByText('1 / 2 tasks')).toBeTruthy();
+    expect(onAssignmentCompleted).not.toHaveBeenCalled();
+  });
+});
+
 describe('automatic microtask generation', () => {
   it('does not generate tasks for a submitted assignment', async () => {
     await render(

@@ -28,6 +28,8 @@ type Props = {
   assignment: Assignment;
   onSelectionChange?: (tasks: Microtask[]) => void;
   selectionOnly?: boolean;
+  /** Called once the last microtask is done, which completes the assignment. */
+  onAssignmentCompleted?: () => void;
 };
 
 type LoadStatus = 'loading' | 'ready' | 'error';
@@ -38,6 +40,7 @@ export function AssignmentMicrotasks({
   assignment,
   onSelectionChange,
   selectionOnly = false,
+  onAssignmentCompleted,
 }: Props) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [tasks, setTasks] = useState<Microtask[]>([]);
@@ -200,6 +203,14 @@ export function AssignmentMicrotasks({
       setSelectedIds((previous) =>
         previous.filter((id) => id !== task.id),
       );
+
+      // The database completes the assignment with its last microtask (#197),
+      // so the screen only needs to catch up.
+      const allDone = tasks.every(
+        (savedTask) => savedTask.id === task.id || savedTask.completed,
+      );
+
+      if (allDone) onAssignmentCompleted?.();
     } catch {
       if (requestVersion.current !== version) return;
 
