@@ -80,4 +80,22 @@ describe('readEstimates', () => {
       ),
     ).toEqual([{ id: 'a1', minutes: 60, kind: 'quiz' }]);
   });
+
+  it('keeps title-only assignments between 1 and 3 hours (#198)', () => {
+    expect(
+      readEstimates(
+        [
+          { id: 'a1', minutes: 20, kind: 'homework' },
+          { id: 'a2', minutes: 600, kind: 'project' },
+          { id: 'a3', minutes: 20, kind: 'discussion' },
+        ],
+        ['a1', 'a2', 'a3'],
+        ['a1', 'a2'],
+      ),
+    ).toEqual([
+      { id: 'a1', minutes: 60, kind: 'homework' },
+      { id: 'a2', minutes: 180, kind: 'project' },
+      { id: 'a3', minutes: 20, kind: 'discussion' },
+    ]);
+  });
 });
