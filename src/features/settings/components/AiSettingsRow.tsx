@@ -3,6 +3,7 @@ import {
   useState,
 } from 'react';
 import {
+  Image,
   Modal,
   Pressable,
   Text,
@@ -10,7 +11,11 @@ import {
 } from 'react-native';
 
 import AiIcon from '../../../../assets/icons/settings-ai.svg';
-import WarningIcon from '../../../../assets/icons/warning.svg';
+
+import {
+  AI_ASSISTANCE_WARNING,
+  AI_TOGGLE_LABEL,
+} from '../aiAssistanceCopy';
 
 import {
   fetchAiDisabled,
@@ -30,10 +35,17 @@ import {
   styles as modalStyles,
 } from '../screens/SettingsScreen.styles';
 
+// The warning triangle used on Settings confirmations like Delete Account.
+const warningIcon =
+  require(
+    '../../../../assets/icons/delete-account-warning.png',
+  );
+
 /**
- * "Disable AI" switch. Turning it on asks the student to confirm first,
- * since it stops time estimates, microtask plans, extension emails and the
- * Chrome extension's syllabus pull. Turning it back off needs no warning.
+ * "Artificial Intelligence" switch, on unless the student turned AI off.
+ * Switching it off asks them to confirm first, since it stops time estimates, microtask
+ * plans, extension emails and the Chrome extension's syllabus pull.
+ * Switching it back on needs no confirmation.
  */
 export function AiSettingsRow() {
   const [
@@ -140,13 +152,13 @@ export function AiSettingsRow() {
         <Text
           style={styles.label}
         >
-          Disable AI
+          {AI_TOGGLE_LABEL}
         </Text>
 
         <SettingsToggle
-          value={aiDisabled}
+          value={!aiDisabled}
           onPress={handleToggle}
-          label="Disable AI"
+          label={AI_TOGGLE_LABEL}
           disabled={isSaving}
         />
       </View>
@@ -173,24 +185,23 @@ export function AiSettingsRow() {
               modalStyles.logoutModalCard,
             ]}
           >
-            <View style={modalStyles.warningIconOuter}>
-              <View style={modalStyles.warningIconInner}>
-                <WarningIcon
-                  width={22}
-                  height={22}
+            <View style={modalStyles.deleteAccountWarningOuter}>
+              <View style={modalStyles.deleteAccountWarningInner}>
+                <Image
+                  source={warningIcon}
+                  style={modalStyles.deleteAccountWarningIcon}
+                  resizeMode="contain"
+                  accessibilityIgnoresInvertColors
                 />
               </View>
             </View>
 
             <Text style={modalStyles.modalTitle}>
-              Turn off AI features?
+              Turn off AI assistance?
             </Text>
 
             <Text style={modalStyles.modalMessage}>
-              RISE will stop creating microtasks, estimating assignment
-              times, writing extension emails and pulling syllabus details
-              with AI. You can still add syllabus details by hand, and you
-              can turn AI back on anytime.
+              {AI_ASSISTANCE_WARNING}
             </Text>
 
             {errorMessage !== '' && (
@@ -212,7 +223,7 @@ export function AiSettingsRow() {
                 onPress={handleCancel}
                 disabled={isSaving}
                 accessibilityRole="button"
-                accessibilityLabel="Keep AI features on"
+                accessibilityLabel="Keep AI assistance on"
               >
                 <Text style={modalStyles.modalCancelButtonText}>
                   Cancel
@@ -229,7 +240,7 @@ export function AiSettingsRow() {
                 onPress={() => void handleConfirm()}
                 disabled={isSaving}
                 accessibilityRole="button"
-                accessibilityLabel="Confirm turning off AI features"
+                accessibilityLabel="Confirm turning off AI assistance"
               >
                 <Text style={modalStyles.modalLogoutButtonText}>
                   {isSaving ? 'Turning off...' : 'Turn off'}

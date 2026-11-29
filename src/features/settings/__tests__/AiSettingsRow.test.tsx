@@ -24,7 +24,7 @@ jest.mock(
 );
 
 function toggle() {
-  return screen.getByRole('switch', { name: 'Disable AI' });
+  return screen.getByRole('switch', { name: 'Artificial Intelligence' });
 }
 
 describe('AiSettingsRow', () => {
@@ -35,7 +35,7 @@ describe('AiSettingsRow', () => {
     mockSaveAiDisabled.mockResolvedValue(undefined);
   });
 
-  it('warns before turning AI off and saves only after confirming', async () => {
+  it('is on by default and warns before turning AI off and saves only after confirming', async () => {
     await render(<AiSettingsRow />);
 
     await act(async () => {
@@ -44,12 +44,12 @@ describe('AiSettingsRow', () => {
 
     });
 
-    expect(screen.getByText('Turn off AI features?')).toBeTruthy();
+    expect(screen.getByText('Turn off AI assistance?')).toBeTruthy();
     expect(mockSaveAiDisabled).not.toHaveBeenCalled();
 
     await act(async () => {
 
-      fireEvent.press(screen.getByLabelText('Confirm turning off AI features'));
+      fireEvent.press(screen.getByLabelText('Confirm turning off AI assistance'));
 
     });
 
@@ -58,10 +58,10 @@ describe('AiSettingsRow', () => {
     });
 
     await waitFor(() => {
-      expect(toggle().props.accessibilityState.checked).toBe(true);
+      expect(toggle().props.accessibilityState.checked).toBe(false);
     });
 
-    expect(screen.queryByText('Turn off AI features?')).toBeNull();
+    expect(screen.queryByText('Turn off AI assistance?')).toBeNull();
   });
 
   it('leaves AI on when the warning is cancelled', async () => {
@@ -73,12 +73,12 @@ describe('AiSettingsRow', () => {
 
     });
     await act(async () => {
-      fireEvent.press(screen.getByLabelText('Keep AI features on'));
+      fireEvent.press(screen.getByLabelText('Keep AI assistance on'));
     });
 
     expect(mockSaveAiDisabled).not.toHaveBeenCalled();
-    expect(toggle().props.accessibilityState.checked).toBe(false);
-    expect(screen.queryByText('Turn off AI features?')).toBeNull();
+    expect(toggle().props.accessibilityState.checked).toBe(true);
+    expect(screen.queryByText('Turn off AI assistance?')).toBeNull();
   });
 
   it('turns AI back on without a warning', async () => {
@@ -93,14 +93,14 @@ describe('AiSettingsRow', () => {
 
     });
 
-    expect(screen.queryByText('Turn off AI features?')).toBeNull();
+    expect(screen.queryByText('Turn off AI assistance?')).toBeNull();
 
     await waitFor(() => {
       expect(mockSaveAiDisabled).toHaveBeenCalledWith(false);
     });
 
     await waitFor(() => {
-      expect(toggle().props.accessibilityState.checked).toBe(false);
+      expect(toggle().props.accessibilityState.checked).toBe(true);
     });
   });
 
@@ -115,13 +115,13 @@ describe('AiSettingsRow', () => {
 
     });
     await act(async () => {
-      fireEvent.press(screen.getByLabelText('Confirm turning off AI features'));
+      fireEvent.press(screen.getByLabelText('Confirm turning off AI assistance'));
     });
 
     expect(
       await screen.findByText('Couldn’t save this setting. Please try again.'),
     ).toBeTruthy();
-    expect(screen.getByText('Turn off AI features?')).toBeTruthy();
-    expect(toggle().props.accessibilityState.checked).toBe(false);
+    expect(screen.getByText('Turn off AI assistance?')).toBeTruthy();
+    expect(toggle().props.accessibilityState.checked).toBe(true);
   });
 });

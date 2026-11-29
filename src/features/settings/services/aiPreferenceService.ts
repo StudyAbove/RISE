@@ -1,5 +1,6 @@
 import Storage from 'expo-sqlite/kv-store';
 
+import { DEV_LOCAL_AI_PREFERENCE } from '../../../lib/devFlags';
 import { supabase } from '../../../lib/supabase';
 
 /**
@@ -48,6 +49,10 @@ function rememberAiDisabled(
  * Signed out, it falls back to this device's copy.
  */
 export async function fetchAiDisabled(): Promise<boolean> {
+  if (DEV_LOCAL_AI_PREFERENCE) {
+    return loadAiDisabled();
+  }
+
   const {
     data: { session },
   } = await supabase.auth.getSession();
@@ -78,6 +83,11 @@ export async function fetchAiDisabled(): Promise<boolean> {
 export async function saveAiDisabled(
   disabled: boolean,
 ): Promise<void> {
+  if (DEV_LOCAL_AI_PREFERENCE) {
+    rememberAiDisabled(disabled);
+    return;
+  }
+
   const {
     data: { user },
     error: userError,
