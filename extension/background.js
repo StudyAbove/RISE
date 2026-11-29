@@ -136,6 +136,31 @@ const MAX_UPLOAD_BYTES = 8.5 * 1024 * 1024;
 let readingFiles = false;
 
 /**
+ * Module pages and files for assignments that have no description or linked
+ * files, e.g. a "Project3" page for "Project 3" (#200). Only unfinished work
+ * that isn't long past due, so old assignments don't cost a lookup.
+ */
+async function findModuleSourcesForEmpty(origin, assignments) {
+  const oldestDue = Date.now() - 24 * 60 * 60 * 1000;
+  const byCourse = new Map();
+
+  for (const assignment of assignments) {
+    const isEmpty = !assignment.description && assignment.fileIds.length === 0 && !assignment.submitted;
+    const isCurrent = !assignment.dueAt || Date.parse(assignment.dueAt) > oldestDue;
+    if (!isEmpty || !isCurrent) continue;
+    byCourse.set(assignment.courseId, [...(byCourse.get(assignment.courseId) || []), assignment]);
+  }
+
+  const found = new Map();
+  for (const [courseId, courseAssignments] of byCourse) {
+    const sources = await RiseCanvasApi.findModuleSources(origin, courseId, courseAssignments).catch(() => new Map());
+    for (const [id, ids] of sources) found.set(id, ids);
+  }
+
+  return found;
+}
+
+/**
  * Sends Rise the files attached to assignment descriptions, e.g. a PDF of the
  * instructions, so the estimate and microtasks can use them (#200). Rise says
  * which still need reading, so each file is only read once.
@@ -146,10 +171,15 @@ async function readAttachedFiles(origin, assignments) {
 
   try {
     const token = await getToken();
+    const moduleSources = await findModuleSourcesForEmpty(origin, assignments);
     const linked = assignments
+      .map((assignment) => ({
+        canvasAssignmentId: String(assignment.id),
+        courseId: assignment.courseId,
+        fileIds: assignment.fileIds.length ? assignment.fileIds : moduleSources.get(String(assignment.id)) || [],
+      }))
       .filter((assignment) => assignment.fileIds.length > 0)
-      .slice(0, 300)
-      .map((assignment) => ({ canvasAssignmentId: String(assignment.id), fileIds: assignment.fileIds }));
+      .slice(0, 300);
 
     if (linked.length === 0) return;
 
@@ -159,13 +189,25 @@ async function readAttachedFiles(origin, assignments) {
       try {
         // A failed download skips the assignment until the next sync, while
         // a type Rise can't read (null) is simply left out.
+        const courseId = linked.find((entry) => entry.canvasAssignmentId === assignment.canvasAssignmentId)?.courseId;
+        const pageUrls = assignment.fileIds.filter((id) => id.startsWith('page:')).map((id) => id.slice(5));
+        const pages = await Promise.all(pageUrls.map((url) => RiseCanvasApi.readCoursePage(origin, courseId, url)));
+
+        // Files linked inside a module page are read along with it.
+        const fileIds = [
+          ...assignment.fileIds.filter((id) => !id.startsWith('page:')),
+          ...pages.flatMap((page) => page.fileIds),
+        ].slice(0, 3);
         const files = await Promise.all(
-          assignment.fileIds.map((fileId) => RiseCanvasApi.downloadAssignmentFile(origin, fileId)),
+          [...new Set(fileIds)].map((fileId) => RiseCanvasApi.downloadAssignmentFile(origin, fileId)),
         );
 
         const form = new FormData();
         form.set('canvasAssignmentId', assignment.canvasAssignmentId);
         form.set('fileIds', JSON.stringify(assignment.fileIds));
+        for (const page of pages) {
+          if (page.text) form.append('page', `Page "${page.title}":\n${page.text}`);
+        }
 
         let totalBytes = 0;
         for (const file of files) {

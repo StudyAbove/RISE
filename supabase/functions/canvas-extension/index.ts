@@ -25,6 +25,7 @@ import {
   ATTACHMENT_SYSTEM_PROMPT,
   getFileKind,
   getImageType,
+  MAX_ASSIGNMENT_FILES,
   MAX_FILE_BYTES,
   MAX_UPLOAD_BYTES,
   normalizeFileIds,
@@ -1035,9 +1036,16 @@ async function readAssignmentFiles(supabase: SupabaseClient, userId: string, for
     return jsonResponse({ error: 'Assignment is unavailable.' }, 404);
   }
 
+  // Module pages arrive as text; their linked files come with the other files.
+  const pages = form.getAll('page')
+    .filter((page): page is string => typeof page === 'string' && page.trim() !== '')
+    .slice(0, MAX_ASSIGNMENT_FILES)
+    .map((page): Anthropic.ContentBlockParam => ({ type: 'text', text: page.slice(0, 20_000) }));
   const files = form.getAll('file').filter((file): file is File => file instanceof File);
-  const content = (await Promise.all(files.slice(0, fileIds.length).map(toClaudeContent)))
-    .filter((block): block is Anthropic.ContentBlockParam => block !== null);
+  const content = [
+    ...pages,
+    ...(await Promise.all(files.slice(0, MAX_ASSIGNMENT_FILES).map(toClaudeContent))),
+  ].filter((block): block is Anthropic.ContentBlockParam => block !== null);
 
   let attachmentText: string | null = null;
 

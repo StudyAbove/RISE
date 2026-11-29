@@ -18,6 +18,9 @@ describe('reading assignment files (#200)', () => {
     expect(normalizeFileIds(['30', 10, '30', '20'])).toEqual(['10', '20', '30']);
     expect(sameFiles(normalizeFileIds([2, 1]), normalizeFileIds(['1', '2']))).toBe(true);
     expect(() => normalizeFileIds(['../secret'])).toThrow('Canvas ID');
+    // Module pages are read once too, by their slug.
+    expect(normalizeFileIds(['page:project3', '12'])).toEqual(['12', 'page:project3']);
+    expect(() => normalizeFileIds(['page:../../admin'])).toThrow();
   });
 
   it('reads the extension’s list of assignments and their files', () => {

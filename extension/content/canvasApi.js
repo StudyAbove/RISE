@@ -424,6 +424,58 @@ const RiseCanvasApi = (() => {
     return blob.size && blob.size <= MAX_SYLLABUS_FILE_BYTES ? { name, blob } : null;
   }
 
+  /** Lowercase letters and digits only, so "Project3" matches "Project 3". */
+  function titleKey(title) {
+    return String(title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+
+  /**
+   * For assignments with no description, the module pages and files whose
+   * title contains the assignment's, e.g. a "Project3" page for "Project 3"
+   * (#200). Looks in the assignment's own module when it's in one.
+   * Returns a map of Canvas assignment ID → source IDs ("123" or "page:slug").
+   */
+  async function findModuleSources(origin, courseId, assignments) {
+    const modules = await getPaged(
+      origin,
+      `/api/v1/courses/${encodeURIComponent(courseId)}/modules?include[]=items&per_page=100`,
+    ).catch(() => []);
+    const sources = new Map();
+
+    for (const assignment of assignments) {
+      const key = titleKey(assignment.title);
+      if (key.length < 3) continue;
+
+      const own = modules.filter((module) =>
+        (module.items || []).some((item) => item.type === 'Assignment' && String(item.content_id) === String(assignment.id)),
+      );
+
+      const ids = (own.length ? own : modules)
+        .flatMap((module) => module.items || [])
+        .filter((item) => titleKey(item.title).includes(key))
+        .map((item) => {
+          if (item.type === 'Page' && item.page_url) return `page:${item.page_url}`;
+          if (item.type === 'File' && item.content_id != null) return String(item.content_id);
+          return null;
+        })
+        .filter(Boolean);
+
+      if (ids.length) sources.set(String(assignment.id), [...new Set(ids)].slice(0, MAX_ASSIGNMENT_FILES));
+    }
+
+    return sources;
+  }
+
+  /** A course page's text, and the files linked inside it. */
+  async function readCoursePage(origin, courseId, pageUrl) {
+    const page = await getCanvasObject(
+      origin,
+      `/api/v1/courses/${encodeURIComponent(courseId)}/pages/${encodeURIComponent(pageUrl)}`,
+      'module page',
+    );
+    return { title: String(page.title || pageUrl), text: htmlToText(page.body, 20000), fileIds: findFileIds(page.body) };
+  }
+
   /** The student's current classes. */
   async function collectCourses(origin) {
     const courses = await getPaged(origin, '/api/v1/courses?enrollment_state=active&include[]=term&include[]=enrollments&per_page=100');
@@ -471,5 +523,5 @@ const RiseCanvasApi = (() => {
     };
   }
 
-  return { collect, collectCourses, downloadAssignmentFile, findSyllabusSource, findHtmlSyllabus, findLikelySyllabusPath, downloadSyllabusAttachment };
+  return { collect, collectCourses, downloadAssignmentFile, findModuleSources, readCoursePage, findSyllabusSource, findHtmlSyllabus, findLikelySyllabusPath, downloadSyllabusAttachment };
 })();
