@@ -13,6 +13,7 @@ const AUTO_SYNC_MINUTES = 30;
 const SYNC_FRESH_MS = 10 * 60 * 1000;
 
 let syncInProgress = null;
+const syllabusCourseScans = new Map();
 
 /** Calls the canvas-extension function and throws its error message on failure. */
 async function callRise(body, token) {
@@ -214,13 +215,23 @@ function combineSyllabusText(sourceText, sourceContext) {
   return `${String(sourceText || '').slice(0, bodyLimit)}\n\n${sourceContext}`;
 }
 
-async function scanCurrentCourseSyllabus(flow) {
-  const course = flow.courses[flow.index];
-  const scanning = { ...flow, status: 'scanning', suggestion: null, review: null, homeOpened: false };
-  await chrome.storage.local.set({ syllabusSourceFlow: scanning, syllabusSourceError: null });
+function syllabusCourseScanKey(origin, course) {
+  return `${encodeURIComponent(origin)}:${course.canvasCourseId}:${course.courseId}`;
+}
 
-  try {
-    const collected = await RiseCanvasApi.collectSyllabusSources(flow.origin, course.canvasCourseId);
+function getOrStartSyllabusCourseScan(origin, course) {
+  const key = syllabusCourseScanKey(origin, course);
+  const existing = syllabusCourseScans.get(key);
+  if (existing) return existing;
+
+  const scan = (async () => {
+    const storageKey = `syllabusScanPrefetch:${key}`;
+    const { [storageKey]: cached } = await chrome.storage.local.get(storageKey);
+    // This short-lived local handoff lets a scan started from the Canvas
+    // decision screen survive service-worker suspension before AI Pull.
+    if (cached?.review && Date.now() - cached.at < 4 * 60 * 60 * 1000) return cached.review;
+
+    const collected = await RiseCanvasApi.collectSyllabusSources(origin, course.canvasCourseId);
     const form = new FormData();
     form.set('courseId', course.courseId);
     form.set('canvasCourseId', course.canvasCourseId);
@@ -241,7 +252,6 @@ async function scanCurrentCourseSyllabus(flow) {
     const extracted = await callRiseFormData(form, 'extractSyllabusSources', await getToken());
     const source = extracted.primarySource;
     const review = {
-      ...course,
       aiPull: true,
       hasSyllabus: Boolean(collected.sources.length || collected.documents.length),
       sourceName: source?.title || null,
@@ -259,12 +269,49 @@ async function scanCurrentCourseSyllabus(flow) {
         }
         : {}),
     };
+    await chrome.storage.local.set({ [storageKey]: { at: Date.now(), review } });
+    return review;
+  })().catch((error) => {
+    syllabusCourseScans.delete(key);
+    throw error;
+  });
+
+  syllabusCourseScans.set(key, scan);
+  return scan;
+}
+
+function prefetchSyllabusCourses(origin, courses) {
+  const queue = [...(courses || [])];
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
+    while (cursor < queue.length) {
+      const course = queue[cursor++];
+      // Start all selected courses immediately while limiting concurrent load.
+      await getOrStartSyllabusCourseScan(origin, course).catch(() => {});
+    }
+  });
+  return Promise.all(workers);
+}
+
+async function scanCurrentCourseSyllabus(flow) {
+  const course = flow.courses[flow.index];
+  const scanning = { ...flow, status: 'scanning', suggestion: null, review: null, homeOpened: false };
+  await chrome.storage.local.set({ syllabusSourceFlow: scanning, syllabusSourceError: null });
+
+  try {
+    const scanKey = syllabusCourseScanKey(flow.origin, course);
+    const review = {
+      ...course,
+      ...await getOrStartSyllabusCourseScan(flow.origin, course),
+    };
+    syllabusCourseScans.delete(scanKey);
+    await chrome.storage.local.remove(`syllabusScanPrefetch:${scanKey}`);
     await chrome.storage.local.set({
       syllabusSourceFlow: { ...scanning, status: 'review', review },
       syllabusSourceError: null,
     });
-    if (source?.url && flow.tabId) {
-      await chrome.tabs.update(flow.tabId, { url: source.url }).catch(() => {});
+    if (review.sourceUrl && flow.tabId) {
+      await chrome.tabs.update(flow.tabId, { url: review.sourceUrl }).catch(() => {});
     }
   } catch (error) {
     await chrome.storage.local.set({
@@ -420,9 +467,27 @@ const messageHandlers = {
     };
     if (!flow.courses.length) throw new Error('Choose at least one class first.');
     await chrome.storage.local.set({ syllabusSourceFlow: flow });
+    if (flow.mode !== 'manual') prefetchSyllabusCourses(flow.origin, flow.courses);
     await opening;
     await locateCurrentSyllabus(flow);
     return { started: true };
+  },
+
+  async prefetchSyllabusCourses({ courses }, sender) {
+    if (!sender.tab?.url || !Array.isArray(courses) || !courses.length
+      || courses.some((course) => !course?.courseId || !/^\d+$/.test(String(course.canvasCourseId ?? '')))) {
+      throw new Error('Choose at least one Canvas class to prepare its syllabus scan.');
+    }
+    const origin = new URL(sender.tab.url).origin;
+    const normalizedCourses = courses.map((course) => ({
+      courseId: course.courseId,
+      canvasCourseId: String(course.canvasCourseId),
+      name: course.name ?? course.code ?? 'Class',
+    }));
+    // Start prefetching before the user clicks AI Pull; the active flow reuses
+    // these promises instead of making duplicate Canvas or OpenAI requests.
+    prefetchSyllabusCourses(origin, normalizedCourses);
+    return { started: true, courseCount: normalizedCourses.length };
   },
 
   async findDifferentSyllabusPage() {

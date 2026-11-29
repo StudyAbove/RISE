@@ -784,16 +784,32 @@ async function extractSyllabusSources(supabase: SupabaseClient, userId: string, 
   if (allMetadata.some((source) => !source || typeof source !== 'object' || Array.isArray(source))) {
     return jsonResponse({ error: 'Canvas source metadata is invalid.' }, 400);
   }
-  const allowedOrigin = allMetadata.length ? (() => {
-    try { return new URL(String(allMetadata[0].url)).origin; } catch { return ''; }
-  })() : '';
-  if (!allowedOrigin) return jsonResponse({ error: 'Canvas source links are invalid.' }, 400);
+  if (!allMetadata.length) {
+    return jsonResponse({
+      error: 'Canvas did not return any readable syllabus pages or documents for this class.',
+      code: 'syllabus_sources_missing',
+    }, 404);
+  }
+  const firstSourceTitle = typeof allMetadata[0].title === 'string' ? allMetadata[0].title.slice(0, 100) : 'a Canvas source';
+  let allowedOrigin = '';
+  try {
+    if (typeof allMetadata[0].url !== 'string') throw new Error('Missing URL.');
+    allowedOrigin = new URL(allMetadata[0].url).origin;
+  } catch {
+    return jsonResponse({ error: `The Canvas link for “${firstSourceTitle}” is missing or malformed.` }, 400);
+  }
   const allowedPathPrefix = `/courses/${canvasCourseId}/`;
   for (const source of allMetadata) {
+    const sourceTitle = typeof source.title === 'string' ? source.title.slice(0, 100) : 'a Canvas source';
     let url: URL;
-    try { url = new URL(String(source.url)); } catch { return jsonResponse({ error: 'Canvas source links are invalid.' }, 400); }
+    try {
+      if (typeof source.url !== 'string') throw new Error('Missing URL.');
+      url = new URL(source.url);
+    } catch {
+      return jsonResponse({ error: `The Canvas link for “${sourceTitle}” is missing or malformed.` }, 400);
+    }
     if (url.protocol !== 'https:' || url.origin !== allowedOrigin || !url.pathname.startsWith(allowedPathPrefix)) {
-      return jsonResponse({ error: 'Every syllabus source must belong to the selected Canvas class.' }, 400);
+      return jsonResponse({ error: `The Canvas link for “${sourceTitle}” does not belong to the selected class.` }, 400);
     }
   }
 

@@ -98,7 +98,28 @@ function addOfficeRow(container, value = {}, evidence = '') {
   row.append(labeledControl('End time', 'end_time', value.end_time, 'time'));
   row.append(labeledControl('By appointment / booking required', 'required_booking', value.required_booking, 'checkbox'));
   row.append(el('p', { class: 'field-hint' }, 'Check this even when no booking link is available.'));
-  row.append(labeledControl('Booking link', 'booking_link', value.booking_link, 'url'));
+  const bookingField = labeledControl('Appointment or Zoom link', 'booking_link', value.booking_link, 'url');
+  const bookingInput = bookingField.querySelector('input');
+  const bookingPreview = el('a', {
+    class: 'booking-link-preview',
+    target: '_blank',
+    rel: 'noopener noreferrer',
+  }, 'Open appointment or Zoom link');
+  bookingPreview.hidden = true;
+  const updateBookingPreview = () => {
+    try {
+      const url = new URL(bookingInput.value.trim());
+      if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Unsupported booking URL.');
+      bookingPreview.href = url.href;
+      bookingPreview.hidden = false;
+    } catch {
+      bookingPreview.removeAttribute('href');
+      bookingPreview.hidden = true;
+    }
+  };
+  bookingInput.addEventListener('input', updateBookingPreview);
+  updateBookingPreview();
+  row.append(bookingField, bookingPreview);
   appendEvidence(row, evidence);
   const remove = el('button', { class: 'secondary remove', type: 'button' }, 'Remove office hour');
   remove.addEventListener('click', () => row.remove());
@@ -160,7 +181,7 @@ function render(flow) {
     return;
   }
   if (flow.status === 'scanning') {
-    content.append(el('h2', {}, 'Scanning This Class'), el('p', {}, 'Reading the selected class’s syllabus, course homepage, likely pages, syllabus modules, and relevant files…'));
+    content.append(el('h2', {}, 'Scanning This Class'), el('p', {}, 'Reading the selected class’s course homepage, syllabus page, Syllabus module, and documents linked there…'));
     return;
   }
   if (flow.status === 'choose-source' && flow.captured) {
