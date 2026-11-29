@@ -10,7 +10,7 @@ import ListFilledIcon from '../../../../assets/icons/navigation/list-filled.svg'
 import ListOutlineIcon from '../../../../assets/icons/navigation/list-outline.svg';
 import StudyFilledIcon from '../../../../assets/icons/navigation/study-filled.svg';
 import StudyOutlineIcon from '../../../../assets/icons/navigation/study-outline.svg';
-import { AnalyticsScreen } from '../../analytics/screens/AnalyticsScreen';
+import { AnalyticsStackNavigator } from '../../analytics/navigation/AnalyticsStackNavigator';
 import { AssignmentsScreen } from '../../assignments/screens/AssignmentsScreen';
 import { CalendarScreen } from '../../calendar/screens/CalendarScreen';
 import { HomeScreen } from '../../home/screens/HomeScreen';
@@ -62,7 +62,7 @@ export const MAIN_TABS: MainTabConfig[] = [
   {
     name: 'Analytics',
     label: 'Analytics',
-    component: AnalyticsScreen,
+    component: AnalyticsStackNavigator,
     icon: { Filled: AnalyticsFilledIcon, Outline: AnalyticsOutlineIcon, ...STANDARD_ICON_SIZE },
   },
 ];

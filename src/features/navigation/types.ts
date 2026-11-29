@@ -6,7 +6,14 @@ export type MainTabParamList = {
   Calendar: undefined;
   Study: undefined;
   List: undefined;
-  Analytics: undefined;
+  Analytics: NavigatorScreenParams<AnalyticsStackParamList> | undefined;
+};
+
+/** Screens inside the Analytics tab, which keep the nav bar (#29). */
+export type AnalyticsStackParamList = {
+  AnalyticsOverview: undefined;
+  /** Opens on the Week / Month / Total choice from the overview. */
+  StudyTime: { period?: 'week' | 'month' | 'total' } | undefined;
 };
 
 /** Top-level screens controlled by authentication and onboarding state. */

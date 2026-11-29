@@ -1,42 +1,53 @@
-import { useCallback, useRef, useState } from 'react';
-import type { Text } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
-import { startOfWeek } from 'date-fns';
+import { useMemo, useRef, useState } from 'react';
+import { Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import { TabPageHeader } from '../../../components/TabPageHeader';
 import { TabScreenScrollView } from '../../../components/TabScreenScrollView';
-import { getTotalStudySeconds } from '../../../repositories/studySessionsRepository';
-import { StudyTimeCard } from '../components/StudyTimeCard';
+import { useCurrentDate } from '../../../hooks/useCurrentDate';
+import { fetchCompletionDates } from '../../../repositories/assignmentsRepository';
+import { fetchMoodCheckIns } from '../../../repositories/moodCheckInsRepository';
+import { fetchStudySessions } from '../../../repositories/studySessionsRepository';
+import type { AnalyticsStackParamList } from '../../navigation/types';
+import { formatStudyTime } from '../../studySessions/utils/studyTime';
+import { MoodTrendsCard } from '../components/MoodTrendsCard';
+import { PeriodToggle } from '../components/PeriodToggle';
+import { StudyOverviewCard } from '../components/StudyOverviewCard';
+import { TimeByClassCard } from '../components/TimeByClassCard';
+import { useDataOnFocus } from '../hooks/useDataOnFocus';
+import {
+  getPeriodRange,
+  summarizeAnalytics,
+  type AnalyticsPeriod,
+} from '../utils/analyticsPeriods';
+import { summarizeMood } from '../utils/moodTrends';
 import { styles } from './AnalyticsScreen.styles';
 
 /**
- * Main page of the Analytics tab. Has the same sky, title and subtitle as
- * Study Plan and List, from the Figma "Analytics Overview" screen. The charts
- * come in the analytics stories.
+ * Main page of the Analytics tab, from the Figma "Analytics Overview" (#29):
+ * a Week / Month / Total switch, assignments completed and time spent
+ * studying compared with the period before, study time by class, and mood
+ * trends. Each loads on its own, so one failing still shows the others.
  */
 export function AnalyticsScreen() {
   const titleRef = useRef<Text>(null);
-  const [studySeconds, setStudySeconds] = useState<number | null>(null);
+  const navigation = useNavigation<NativeStackNavigationProp<AnalyticsStackParamList>>();
+  const now = useCurrentDate();
+  const [period, setPeriod] = useState<AnalyticsPeriod>('week');
 
-  // This week's recorded study time (#49), from Monday, reloaded each time
-  // the tab opens so a session that just ended counts.
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
+  const sessions = useDataOnFocus(fetchStudySessions, 'study time');
+  const completionDates = useDataOnFocus(fetchCompletionDates, 'completed assignments');
+  const moodCheckIns = useDataOnFocus(fetchMoodCheckIns, 'mood check-ins');
 
-      getTotalStudySeconds(startOfWeek(new Date(), { weekStartsOn: 1 }))
-        .then((seconds) => {
-          if (active) setStudySeconds(seconds);
-        })
-        .catch((error: Error) => {
-          console.log('Could not load study time:', error.message);
-          if (active) setStudySeconds(null);
-        });
-
-      return () => {
-        active = false;
-      };
-    }, []),
+  const { label } = getPeriodRange(period, now);
+  const summary = useMemo(
+    () => summarizeAnalytics(period, now, sessions ?? [], completionDates ?? []),
+    [period, now, sessions, completionDates],
+  );
+  const moodPoints = useMemo(
+    () => (moodCheckIns === null ? null : summarizeMood(period, now, moodCheckIns)),
+    [period, now, moodCheckIns],
   );
 
   return (
@@ -46,7 +57,27 @@ export function AnalyticsScreen() {
         subtitle="Your progress tells a bigger story."
         titleRef={titleRef}
       />
-      <StudyTimeCard seconds={studySeconds} />
+
+      <PeriodToggle value={period} onChange={setPeriod} />
+      <Text style={styles.periodLabel}>{label}</Text>
+
+      <View style={styles.cards}>
+        <StudyOverviewCard
+          completed={{
+            value: completionDates === null ? null : String(summary.completedCount),
+            change: summary.completedChange,
+          }}
+          studyTime={{
+            value: sessions === null ? null : formatStudyTime(summary.studySeconds),
+            change: summary.studyChange,
+          }}
+          onPress={() => navigation.navigate('StudyTime', { period })}
+        />
+
+        <TimeByClassCard classes={sessions === null ? null : summary.timeByClass} />
+
+        <MoodTrendsCard points={moodPoints} />
+      </View>
     </TabScreenScrollView>
   );
 }

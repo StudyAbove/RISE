@@ -10,6 +10,7 @@ import {
   type Assignment,
 } from '../../../repositories/assignmentsRepository';
 import { getCalendarEventsInRange } from '../../../repositories/calendarEventsRepository';
+import { fetchAiDisabled } from '../../settings/services/aiPreferenceService';
 import { getEventMinutesByDay } from '../utils/dailyStudyTime';
 
 export type HomeDataStatus = 'loading' | 'ready' | 'error' | 'signedOut';
@@ -81,6 +82,9 @@ export function useHomeData() {
           if (!needsEstimate) return;
 
           try {
+            // Students who turned AI off keep RISE's own guesses.
+            if (await fetchAiDisabled()) return;
+
             const estimated = await requestAssignmentEstimates();
 
             if (!active || estimated === 0) return;

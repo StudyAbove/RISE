@@ -64,3 +64,12 @@ export const priorityColors = {
   noDueDateText: '#758078', // mutedGrayGreen
   noDueDateBackground: '#ECEEEA',
 } as const;
+
+/**
+ * Colors from the Analytics Figma screens that aren't part of the final
+ * palette. Confirm with the designer before using them outside Analytics.
+ */
+export const analyticsColors = {
+  insightBackground: '#E8F0E4', // "Your best day was Thursday" card
+  iconCircle: '#E9ECE8', // Circle behind the clock on "Average session length"
+} as const;

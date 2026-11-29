@@ -1,0 +1,244 @@
+import {
+  useEffect,
+  useState,
+} from 'react';
+import {
+  Modal,
+  Pressable,
+  Text,
+  View,
+} from 'react-native';
+
+import AiIcon from '../../../../assets/icons/settings-ai.svg';
+import WarningIcon from '../../../../assets/icons/warning.svg';
+
+import {
+  fetchAiDisabled,
+  loadAiDisabled,
+  saveAiDisabled,
+} from '../services/aiPreferenceService';
+
+import {
+  SettingsToggle,
+} from './SettingsToggle';
+
+import {
+  styles,
+} from './NotificationSettingsRow.styles';
+
+import {
+  styles as modalStyles,
+} from '../screens/SettingsScreen.styles';
+
+/**
+ * "Disable AI" switch. Turning it on asks the student to confirm first,
+ * since it stops time estimates, microtask plans, extension emails and the
+ * Chrome extension's syllabus pull. Turning it back off needs no warning.
+ */
+export function AiSettingsRow() {
+  const [
+    aiDisabled,
+    setAiDisabled,
+  ] = useState(
+    loadAiDisabled,
+  );
+
+  const [
+    isWarningVisible,
+    setIsWarningVisible,
+  ] = useState(false);
+
+  const [
+    isSaving,
+    setIsSaving,
+  ] = useState(false);
+
+  const [
+    errorMessage,
+    setErrorMessage,
+  ] = useState('');
+
+  // The choice may have changed on another device.
+  useEffect(() => {
+    let active = true;
+
+    fetchAiDisabled()
+      .then((disabled) => {
+        if (active) setAiDisabled(disabled);
+      })
+      .catch((error) => {
+        console.log(
+          'Could not load AI preference:',
+          error,
+        );
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function save(disabled: boolean) {
+    setIsSaving(true);
+    setErrorMessage('');
+
+    try {
+      await saveAiDisabled(disabled);
+      setAiDisabled(disabled);
+      return true;
+    } catch (error) {
+      console.log(
+        'Could not update AI preference:',
+        error,
+      );
+      setErrorMessage(
+        'Couldn’t save this setting. Please try again.',
+      );
+      return false;
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  function handleToggle() {
+    if (isSaving) return;
+
+    if (aiDisabled) {
+      void save(false);
+      return;
+    }
+
+    setErrorMessage('');
+    setIsWarningVisible(true);
+  }
+
+  function handleCancel() {
+    if (isSaving) return;
+
+    setIsWarningVisible(false);
+  }
+
+  async function handleConfirm() {
+    if (isSaving) return;
+
+    if (await save(true)) {
+      setIsWarningVisible(false);
+    }
+  }
+
+  return (
+    <>
+      <View
+        style={styles.card}
+      >
+        <AiIcon
+          width={24}
+          height={24}
+          style={styles.icon}
+        />
+
+        <Text
+          style={styles.label}
+        >
+          Disable AI
+        </Text>
+
+        <SettingsToggle
+          value={aiDisabled}
+          onPress={handleToggle}
+          label="Disable AI"
+          disabled={isSaving}
+        />
+      </View>
+
+      {errorMessage !== '' && !isWarningVisible && (
+        <Text
+          accessibilityRole="alert"
+          style={modalStyles.modalMessage}
+        >
+          {errorMessage}
+        </Text>
+      )}
+
+      <Modal
+        visible={isWarningVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={handleCancel}
+      >
+        <View style={modalStyles.overlay}>
+          <View
+            style={[
+              modalStyles.modalCard,
+              modalStyles.logoutModalCard,
+            ]}
+          >
+            <View style={modalStyles.warningIconOuter}>
+              <View style={modalStyles.warningIconInner}>
+                <WarningIcon
+                  width={22}
+                  height={22}
+                />
+              </View>
+            </View>
+
+            <Text style={modalStyles.modalTitle}>
+              Turn off AI features?
+            </Text>
+
+            <Text style={modalStyles.modalMessage}>
+              RISE will stop creating microtasks, estimating assignment
+              times, writing extension emails and pulling syllabus details
+              with AI. You can still add syllabus details by hand, and you
+              can turn AI back on anytime.
+            </Text>
+
+            {errorMessage !== '' && (
+              <Text
+                accessibilityRole="alert"
+                style={modalStyles.modalMessage}
+              >
+                {errorMessage}
+              </Text>
+            )}
+
+            <View style={modalStyles.modalActions}>
+              <Pressable
+                style={({ pressed }) => [
+                  modalStyles.modalButton,
+                  modalStyles.modalCancelButton,
+                  pressed && modalStyles.pressed,
+                ]}
+                onPress={handleCancel}
+                disabled={isSaving}
+                accessibilityRole="button"
+                accessibilityLabel="Keep AI features on"
+              >
+                <Text style={modalStyles.modalCancelButtonText}>
+                  Cancel
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={({ pressed }) => [
+                  modalStyles.modalButton,
+                  modalStyles.modalLogoutButton,
+                  pressed && modalStyles.pressed,
+                  isSaving && modalStyles.disabledButton,
+                ]}
+                onPress={() => void handleConfirm()}
+                disabled={isSaving}
+                accessibilityRole="button"
+                accessibilityLabel="Confirm turning off AI features"
+              >
+                <Text style={modalStyles.modalLogoutButtonText}>
+                  {isSaving ? 'Turning off...' : 'Turn off'}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}
