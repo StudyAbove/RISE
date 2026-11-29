@@ -430,35 +430,62 @@ const RiseCanvasApi = (() => {
     return blob.size && blob.size <= MAX_SYLLABUS_FILE_BYTES ? { name, blob } : null;
   }
 
-  /** Lowercase letters and digits only, so "Project3" matches "Project 3". */
-  function titleKey(title) {
-    return String(title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  // Words a module item's title may have besides the assignment's, e.g.
+  // "Project 3 Instructions.pdf" for "Project 3" (#200).
+  const GENERIC_TITLE_WORDS = new Set([
+    'pdf', 'doc', 'docx', 'ppt', 'pptx', 'png', 'jpg', 'jpeg', 'instructions', 'instruction', 'guide',
+    'guidelines', 'details', 'description', 'prompt', 'handout', 'requirements', 'overview', 'assignment',
+    'brief', 'spec', 'specs', 'slides', 'file', 'page', 'info', 'and', 'the', 'for', 'of',
+  ]);
+
+  /** Lowercase words, with letters and numbers split: "Project3.pdf" → project, 3, pdf. */
+  function titleWords(title) {
+    return String(title || '').toLowerCase().match(/[a-z]+|\d+/g) || [];
   }
 
   /**
-   * For assignments with no description, the module pages and files whose
-   * title contains the assignment's, e.g. a "Project3" page for "Project 3"
-   * (#200). Looks in the assignment's own module when it's in one.
+   * True when a module item is about this assignment: it has the assignment's
+   * title as whole words in order, and its other words are generic or from the
+   * course code. "Project 3.pdf" matches "Project 3"; "Project 3 Peer Review"
+   * and "Project 30" don't.
+   */
+  function isAboutAssignment(itemTitle, assignmentTitle, courseWords) {
+    const item = titleWords(itemTitle);
+    const wanted = titleWords(assignmentTitle);
+    if (wanted.length === 0) return false;
+
+    for (let start = 0; start + wanted.length <= item.length; start++) {
+      if (!wanted.every((word, index) => item[start + index] === word)) continue;
+
+      const others = [...item.slice(0, start), ...item.slice(start + wanted.length)];
+      if (others.every((word) => GENERIC_TITLE_WORDS.has(word) || courseWords.has(word))) return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * For assignments with no description, the module pages and files about
+   * them, e.g. a "Project3" page for "Project 3" (#200). Looks in the
+   * assignment's own module when it's in one.
    * Returns a map of Canvas assignment ID → source IDs ("123" or "page:slug").
    */
-  async function findModuleSources(origin, courseId, assignments) {
+  async function findModuleSources(origin, courseId, assignments, courseCode = '') {
     const modules = await getPaged(
       origin,
       `/api/v1/courses/${encodeURIComponent(courseId)}/modules?include[]=items&per_page=100`,
     ).catch(() => []);
+    const courseWords = new Set(titleWords(courseCode));
     const sources = new Map();
 
     for (const assignment of assignments) {
-      const key = titleKey(assignment.title);
-      if (key.length < 3) continue;
-
       const own = modules.filter((module) =>
         (module.items || []).some((item) => item.type === 'Assignment' && String(item.content_id) === String(assignment.id)),
       );
 
       const ids = (own.length ? own : modules)
         .flatMap((module) => module.items || [])
-        .filter((item) => titleKey(item.title).includes(key))
+        .filter((item) => isAboutAssignment(item.title, assignment.title, courseWords))
         .map((item) => {
           if (item.type === 'Page' && item.page_url) return `page:${item.page_url}`;
           if (item.type === 'File' && item.content_id != null) return String(item.content_id);

@@ -119,7 +119,7 @@ function syncFromCanvas(origin) {
       const result = await sendSync(payload);
 
       // Runs after the sync is reported, so reading files never slows it down.
-      readAttachedFiles(origin, payload.assignments).catch(() => {});
+      readAttachedFiles(origin, payload).catch(() => {});
       return result;
     } finally {
       syncInProgress = null;
@@ -129,18 +129,12 @@ function syncFromCanvas(origin) {
   return syncInProgress;
 }
 
-// Assignments whose files are read per sync, so one sync never runs long;
-// the rest are read on the next ones. The upload limit leaves room for the form.
-const MAX_FILE_READS_PER_SYNC = 10;
-const MAX_UPLOAD_BYTES = 8.5 * 1024 * 1024;
-let readingFiles = false;
-
 /**
  * Module pages and files for assignments that have no description or linked
  * files, e.g. a "Project3" page for "Project 3" (#200). Only unfinished work
  * that isn't long past due, so old assignments don't cost a lookup.
  */
-async function findModuleSourcesForEmpty(origin, assignments) {
+async function findModuleSourcesForEmpty(origin, { assignments, courses }) {
   const oldestDue = Date.now() - 24 * 60 * 60 * 1000;
   const byCourse = new Map();
 
@@ -153,29 +147,95 @@ async function findModuleSourcesForEmpty(origin, assignments) {
 
   const found = new Map();
   for (const [courseId, courseAssignments] of byCourse) {
-    const sources = await RiseCanvasApi.findModuleSources(origin, courseId, courseAssignments).catch(() => new Map());
+    const code = courses.find((course) => course.id === courseId)?.code || '';
+    const sources = await RiseCanvasApi.findModuleSources(origin, courseId, courseAssignments, code).catch(() => new Map());
     for (const [id, ids] of sources) found.set(id, ids);
   }
 
   return found;
 }
 
+// Assignments read per sync, so one sync never runs long; the rest are read on
+// the next ones. The upload limit leaves room for the form.
+const MAX_FILE_READS_PER_SYNC = 10;
+const MAX_UPLOAD_BYTES = 8.5 * 1024 * 1024;
+let readingFiles = false;
+
 /**
- * Sends Rise the files attached to assignment descriptions, e.g. a PDF of the
- * instructions, so the estimate and microtasks can use them (#200). Rise says
- * which still need reading, so each file is only read once.
+ * Downloads what Rise still needs for one assignment, one source at a time,
+ * so one broken or slow file doesn't stop the rest. Returns the form to send,
+ * or null if nothing could be prepared this time.
  */
-async function readAttachedFiles(origin, assignments) {
+async function prepareSources(origin, assignment) {
+  const form = new FormData();
+  form.set('canvasAssignmentId', assignment.canvasAssignmentId);
+  form.set('fileIds', JSON.stringify(assignment.fileIds));
+
+  const skipped = [];
+  let totalBytes = 0;
+  let added = 0;
+
+  // A file Rise can't use (wrong type, too big) is skipped for good; a failed
+  // download is left out, so it's tried again on the next sync.
+  const download = (fileId) => RiseCanvasApi.downloadAssignmentFile(origin, fileId)
+    .then((file) => file ?? 'skip')
+    .catch((error) => {
+      console.warn('Rise could not download an attached file:', error);
+      return null;
+    });
+
+  // A file over the upload limit waits for the next sync instead of being
+  // marked as read; the first source always fits.
+  const fits = (bytes) => added === 0 || totalBytes + bytes <= MAX_UPLOAD_BYTES;
+
+  for (const id of assignment.missing) {
+    if (id.startsWith('page:')) {
+      const page = await RiseCanvasApi.readCoursePage(origin, assignment.courseId, id.slice(5)).catch(() => null);
+      if (!page) continue;
+
+      form.append(`page:${id}`, `Page "${page.title}":\n${page.text}`);
+      added += 1;
+
+      // Files linked inside the page are read along with it, while they fit.
+      for (const fileId of page.fileIds) {
+        const file = await download(fileId);
+        if (file && file !== 'skip' && totalBytes + file.blob.size <= MAX_UPLOAD_BYTES) {
+          totalBytes += file.blob.size;
+          form.append(`file:${id}`, file.blob, file.name);
+        }
+      }
+      continue;
+    }
+
+    const file = await download(id);
+    if (file === 'skip') {
+      skipped.push(id);
+    } else if (file && fits(file.blob.size)) {
+      totalBytes += file.blob.size;
+      added += 1;
+      form.append(`file:${id}`, file.blob, file.name);
+    }
+  }
+
+  form.set('skipped', JSON.stringify(skipped));
+  return added > 0 || skipped.length > 0 ? form : null;
+}
+
+/**
+ * Sends Rise the files and module pages with assignment instructions, so the
+ * estimate and microtasks can use them (#200). Rise says which are still
+ * missing, so each is read only once.
+ */
+async function readAttachedFiles(origin, payload) {
   if (readingFiles) return;
   readingFiles = true;
 
   try {
     const token = await getToken();
-    const moduleSources = await findModuleSourcesForEmpty(origin, assignments);
-    const linked = assignments
+    const moduleSources = await findModuleSourcesForEmpty(origin, payload);
+    const linked = payload.assignments
       .map((assignment) => ({
         canvasAssignmentId: String(assignment.id),
-        courseId: assignment.courseId,
         fileIds: assignment.fileIds.length ? assignment.fileIds : moduleSources.get(String(assignment.id)) || [],
       }))
       .filter((assignment) => assignment.fileIds.length > 0)
@@ -184,39 +244,12 @@ async function readAttachedFiles(origin, assignments) {
     if (linked.length === 0) return;
 
     const { assignments: needed } = await callRise({ action: 'assignmentsNeedingFiles', assignments: linked }, token);
+    const courseIds = new Map(payload.assignments.map((assignment) => [String(assignment.id), assignment.courseId]));
 
     for (const assignment of needed.slice(0, MAX_FILE_READS_PER_SYNC)) {
       try {
-        // A failed download skips the assignment until the next sync, while
-        // a type Rise can't read (null) is simply left out.
-        const courseId = linked.find((entry) => entry.canvasAssignmentId === assignment.canvasAssignmentId)?.courseId;
-        const pageUrls = assignment.fileIds.filter((id) => id.startsWith('page:')).map((id) => id.slice(5));
-        const pages = await Promise.all(pageUrls.map((url) => RiseCanvasApi.readCoursePage(origin, courseId, url)));
-
-        // Files linked inside a module page are read along with it.
-        const fileIds = [
-          ...assignment.fileIds.filter((id) => !id.startsWith('page:')),
-          ...pages.flatMap((page) => page.fileIds),
-        ].slice(0, 3);
-        const files = await Promise.all(
-          [...new Set(fileIds)].map((fileId) => RiseCanvasApi.downloadAssignmentFile(origin, fileId)),
-        );
-
-        const form = new FormData();
-        form.set('canvasAssignmentId', assignment.canvasAssignmentId);
-        form.set('fileIds', JSON.stringify(assignment.fileIds));
-        for (const page of pages) {
-          if (page.text) form.append('page', `Page "${page.title}":\n${page.text}`);
-        }
-
-        let totalBytes = 0;
-        for (const file of files) {
-          if (!file || totalBytes + file.blob.size > MAX_UPLOAD_BYTES) continue;
-          totalBytes += file.blob.size;
-          form.append('file', file.blob, file.name);
-        }
-
-        await callRiseFormData(form, 'readAssignmentFiles', token);
+        const form = await prepareSources(origin, { ...assignment, courseId: courseIds.get(assignment.canvasAssignmentId) });
+        if (form) await callRiseFormData(form, 'readAssignmentFiles', token);
       } catch (error) {
         // Try this assignment again on the next sync. Saved so a problem can
         // be found from the extension's service worker console.

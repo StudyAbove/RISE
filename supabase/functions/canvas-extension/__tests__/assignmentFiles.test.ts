@@ -6,8 +6,9 @@ import {
   normalizeFileIds,
   officeText,
   parseAssignmentFiles,
+  mergeRead,
+  planRead,
   readAttachmentText,
-  sameFiles,
 } from '../assignmentFiles';
 
 const bytes = (...values: number[]) => new Uint8Array(values);
@@ -16,7 +17,6 @@ const xml = (text: string) => new TextEncoder().encode(text);
 describe('reading assignment files (#200)', () => {
   it('compares the same files in any order, once each', () => {
     expect(normalizeFileIds(['30', 10, '30', '20'])).toEqual(['10', '20', '30']);
-    expect(sameFiles(normalizeFileIds([2, 1]), normalizeFileIds(['1', '2']))).toBe(true);
     expect(() => normalizeFileIds(['../secret'])).toThrow('Canvas ID');
     // Module pages are read once too, by their slug.
     expect(normalizeFileIds(['page:project3', '12'])).toEqual(['12', 'page:project3']);
@@ -78,5 +78,26 @@ describe('reading assignment files (#200)', () => {
     );
     expect(withAttachmentText('Read ch. 4', null)).toBe('Read ch. 4');
     expect(withAttachmentText('  ', null)).toBeNull();
+  });
+
+  it('reads only what is still missing, and starts over when a file changes', () => {
+    expect(planRead([], ['1', '2'])).toEqual({ reset: false, missing: ['1', '2'] });
+    // "2" was left out last time (e.g. over the upload limit), so it's still missing.
+    expect(planRead(['1'], ['1', '2'])).toEqual({ reset: false, missing: ['2'] });
+    expect(planRead(['1', '2'], ['1', '2'])).toEqual({ reset: false, missing: [] });
+    // "1" was replaced with "3", so everything is read again.
+    expect(planRead(['1', '2'], ['2', '3'])).toEqual({ reset: true, missing: ['2', '3'] });
+  });
+
+  it('adds newly read text to what was already saved', () => {
+    const linked = ['1', '2'];
+
+    expect(
+      mergeRead({ ids: ['1'], text: 'Part A.' }, planRead(['1'], linked), linked, { ids: ['2'], texts: ['Part B.'] }),
+    ).toEqual({ ids: ['1', '2'], text: 'Part A.\n\nPart B.' });
+
+    expect(
+      mergeRead({ ids: ['9'], text: 'Old.' }, planRead(['9'], linked), linked, { ids: ['1'], texts: ['New.'] }),
+    ).toEqual({ ids: ['1'], text: 'New.' });
   });
 });

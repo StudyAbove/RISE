@@ -87,8 +87,36 @@ export function parseAssignmentFiles(body: unknown): AssignmentFiles[] {
   }));
 }
 
-export function sameFiles(a: string[], b: string[]): boolean {
-  return a.length === b.length && a.every((id, index) => id === b[index]);
+export type ReadPlan = {
+  /** The files changed (one was removed or replaced), so start over. */
+  reset: boolean;
+  /** What still needs reading. */
+  missing: string[];
+};
+
+/**
+ * What to read for an assignment, given the sources already read and the
+ * ones its description or module links now. Sources left out of an earlier
+ * read, e.g. over the upload limit, stay missing until they're read.
+ */
+export function planRead(saved: string[], linked: string[]): ReadPlan {
+  const reset = saved.some((id) => !linked.includes(id));
+  return { reset, missing: reset ? linked : linked.filter((id) => !saved.includes(id)) };
+}
+
+/** The sources and text to save after reading some of them. */
+export function mergeRead(
+  saved: { ids: string[]; text: string | null },
+  plan: ReadPlan,
+  linked: string[],
+  read: { ids: string[]; texts: string[] },
+): { ids: string[]; text: string | null } {
+  const ids = [...new Set([...(plan.reset ? [] : saved.ids), ...read.ids])]
+    .filter((id) => linked.includes(id))
+    .sort();
+  const text = readAttachmentText([...(plan.reset ? [] : [saved.text]), ...read.texts].filter(Boolean).join('\n\n'));
+
+  return { ids, text };
 }
 
 /**

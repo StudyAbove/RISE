@@ -33,7 +33,8 @@ import {
   parseAssignmentFiles,
   readAttachmentText,
   READ_FILES_AFTER_DUE_MS,
-  sameFiles,
+  mergeRead,
+  planRead,
 } from './assignmentFiles.ts';
 
 import {
@@ -933,9 +934,9 @@ const ATTACHMENT_MODEL = Deno.env.get('ATTACHMENT_MODEL') ?? 'claude-haiku-5-5';
 const AttachmentSchema = z.object({ instructions: z.string() });
 
 /**
- * Which of these assignments have attached files Rise hasn't read yet (#200).
- * Only unfinished work that isn't long past due, so a first sync doesn't send
- * a whole old term to the AI.
+ * Which of these assignments have files or module pages Rise hasn't read yet,
+ * and which of them are missing (#200). Only unfinished work that isn't long
+ * past due, so a first sync doesn't send a whole old term to the AI.
  */
 async function listAssignmentsNeedingFiles(supabase: SupabaseClient, userId: string, body: unknown) {
   const linked = parseAssignmentFiles(body).filter((assignment) => assignment.fileIds.length > 0);
@@ -962,10 +963,13 @@ async function listAssignmentsNeedingFiles(supabase: SupabaseClient, userId: str
   );
 
   return jsonResponse({
-    assignments: linked.filter((assignment) => {
-      const readIds = saved.get(assignment.canvasAssignmentId);
-      return readIds !== undefined && !sameFiles(readIds, assignment.fileIds);
-    }),
+    assignments: linked
+      .filter((assignment) => saved.has(assignment.canvasAssignmentId))
+      .map((assignment) => ({
+        ...assignment,
+        missing: planRead(saved.get(assignment.canvasAssignmentId)!, assignment.fileIds).missing,
+      }))
+      .filter((assignment) => assignment.missing.length > 0),
   });
 }
 
@@ -977,7 +981,10 @@ function toBase64(bytes: Uint8Array) {
   return btoa(binary);
 }
 
-/** One uploaded file as something Claude can read, or null if it can't be. */
+/**
+ * One uploaded file as something Claude can read, or null if it never can be
+ * (an unsupported type, too big, or a broken Word or PowerPoint file).
+ */
 async function toClaudeContent(file: File): Promise<Anthropic.ContentBlockParam | null> {
   if (file.size === 0 || file.size > MAX_FILE_BYTES) return null;
 
@@ -998,34 +1005,50 @@ async function toClaudeContent(file: File): Promise<Anthropic.ContentBlockParam 
   }
 
   if (kind === 'docx' || kind === 'pptx') {
-    const text = officeText(kind, unzipSync(bytes)).slice(0, 40_000);
-    return text ? { type: 'text', text: `File "${name}":\n${text}` } : null;
+    try {
+      const text = officeText(kind, unzipSync(bytes)).slice(0, 40_000);
+      return text ? { type: 'text', text: `File "${name}":\n${text}` } : null;
+    } catch {
+      return null;
+    }
   }
 
   return null;
 }
 
 /**
- * Reads the files attached to one assignment and saves what they ask the
- * student to do (#200). The estimate and microtasks then use it.
+ * Reads the files and module pages sent for one assignment and saves what
+ * they ask the student to do (#200). Each source is read on its own, so one
+ * broken file doesn't stop the others. Form fields:
+ *   fileIds         every source the assignment links, as JSON
+ *   skipped         sources the extension can never read, as JSON
+ *   page:<id>       a module page's text
+ *   file:<id>       a file, or a file linked inside page <id>
  */
 async function readAssignmentFiles(supabase: SupabaseClient, userId: string, form: FormData) {
   const canvasAssignmentId = String(form.get('canvasAssignmentId') ?? '');
-  let fileIds: string[];
+  let linked: string[];
+  let skipped: string[];
 
   try {
-    fileIds = normalizeFileIds(JSON.parse(String(form.get('fileIds') ?? '[]')));
+    linked = normalizeFileIds(JSON.parse(String(form.get('fileIds') ?? '[]')));
+    skipped = normalizeFileIds(JSON.parse(String(form.get('skipped') ?? '[]')));
   } catch {
     return jsonResponse({ error: 'Expected the Canvas file IDs.' }, 400);
   }
 
-  if (!/^\d+$/.test(canvasAssignmentId) || fileIds.length === 0) {
+  if (!/^\d+$/.test(canvasAssignmentId) || linked.length === 0) {
     return jsonResponse({ error: 'Expected a Canvas assignment and its files.' }, 400);
+  }
+
+  const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
+  if (!apiKey) {
+    return jsonResponse({ error: 'Reading files is not set up yet.', code: 'ai_unavailable' }, 503);
   }
 
   const { data: assignment, error } = await supabase
     .from('assignments')
-    .select('id, title, courses(name), assignment_microtasks(id)')
+    .select('id, title, attachment_text, attachment_file_ids, courses(name), assignment_microtasks(id, completed)')
     .eq('user_id', userId)
     .eq('canvas_assignment_id', canvasAssignmentId)
     .is('removed_at', null)
@@ -1036,54 +1059,89 @@ async function readAssignmentFiles(supabase: SupabaseClient, userId: string, for
     return jsonResponse({ error: 'Assignment is unavailable.' }, 404);
   }
 
-  // Module pages arrive as text; their linked files come with the other files.
-  const pages = form.getAll('page')
-    .filter((page): page is string => typeof page === 'string' && page.trim() !== '')
-    .slice(0, MAX_ASSIGNMENT_FILES)
-    .map((page): Anthropic.ContentBlockParam => ({ type: 'text', text: page.slice(0, 20_000) }));
-  const files = form.getAll('file').filter((file): file is File => file instanceof File);
-  const content = [
-    ...pages,
-    ...(await Promise.all(files.slice(0, MAX_ASSIGNMENT_FILES).map(toClaudeContent))),
-  ].filter((block): block is Anthropic.ContentBlockParam => block !== null);
+  // Group what was sent by the source it came from.
+  const sources = new Map<string, { pages: string[]; files: File[] }>();
+  for (const [key, value] of form.entries()) {
+    const split = key.indexOf(':');
+    const kind = key.slice(0, split);
+    const id = key.slice(split + 1);
+    if ((kind !== 'page' && kind !== 'file') || !linked.includes(id)) continue;
 
-  let attachmentText: string | null = null;
-
-  if (content.length > 0) {
-    const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
-
-    if (!apiKey) {
-      return jsonResponse({ error: 'Reading files is not set up yet.', code: 'ai_unavailable' }, 503);
-    }
-
-    const course = (assignment.courses as { name?: string } | null)?.name;
-    const response = await new Anthropic({ apiKey, maxRetries: 1, timeout: 60_000 }).messages.parse({
-      model: ATTACHMENT_MODEL,
-      max_tokens: 2000,
-      output_config: { effort: 'low', format: zodOutputFormat(AttachmentSchema) },
-      system: ATTACHMENT_SYSTEM_PROMPT,
-      messages: [{
-        role: 'user',
-        content: [
-          ...content,
-          { type: 'text', text: `Assignment: ${assignment.title}${course ? ` (${course})` : ''}` },
-        ],
-      }],
-    });
-
-    attachmentText = readAttachmentText(response.parsed_output?.instructions);
+    const source = sources.get(id) ?? { pages: [], files: [] };
+    if (kind === 'page' && typeof value === 'string') source.pages.push(value.slice(0, 20_000));
+    if (kind === 'file' && value instanceof File) source.files.push(value);
+    sources.set(id, source);
   }
 
-  // Remember the files even when nothing useful was in them, so they aren't
-  // read again on every sync. New instructions mean a new estimate, unless a
-  // plan already exists (changing it would mark that plan out of date).
-  const hasPlan = ((assignment.assignment_microtasks as unknown[] | null) ?? []).length > 0;
+  const anthropic = new Anthropic({ apiKey, maxRetries: 1, timeout: 60_000 });
+  const course = (assignment.courses as { name?: string } | null)?.name;
+  const read = { ids: [...skipped.filter((id) => linked.includes(id))], texts: [] as string[] };
+
+  for (const [id, source] of sources) {
+    const blocks = [
+      ...source.pages.map((page): Anthropic.ContentBlockParam => ({ type: 'text', text: page })),
+      ...(await Promise.all(source.files.slice(0, MAX_ASSIGNMENT_FILES).map(toClaudeContent)))
+        .filter((block): block is Anthropic.ContentBlockParam => block !== null),
+    ];
+
+    if (blocks.length === 0) {
+      // Nothing readable in it, now or later.
+      read.ids.push(id);
+      continue;
+    }
+
+    try {
+      const response = await anthropic.messages.parse({
+        model: ATTACHMENT_MODEL,
+        max_tokens: 2000,
+        output_config: { effort: 'low', format: zodOutputFormat(AttachmentSchema) },
+        system: ATTACHMENT_SYSTEM_PROMPT,
+        messages: [{
+          role: 'user',
+          content: [...blocks, { type: 'text', text: `Assignment: ${assignment.title}${course ? ` (${course})` : ''}` }],
+        }],
+      });
+
+      const text = readAttachmentText(response.parsed_output?.instructions);
+      if (text) read.texts.push(text);
+      read.ids.push(id);
+    } catch (readError) {
+      // Claude rejecting the file (e.g. a corrupted PDF) won't change, so
+      // remember it. Anything else, like a timeout, is tried on the next sync.
+      if (readError instanceof Anthropic.BadRequestError) read.ids.push(id);
+      else console.error('Could not read an attached file:', readError instanceof Error ? readError.name : readError);
+    }
+  }
+
+  const saved = {
+    ids: (assignment.attachment_file_ids ?? []) as string[],
+    text: assignment.attachment_text as string | null,
+  };
+  const plan = planRead(saved.ids, linked);
+  const merged = mergeRead(saved, plan, linked, read);
+  const instructionsChanged = merged.text !== saved.text;
+
+  // New instructions mean a new estimate and plan. A plan the student hasn't
+  // started yet, e.g. one made before the files were read, is made again;
+  // one with progress is kept so their work isn't lost.
+  const tasks = (assignment.assignment_microtasks ?? []) as { completed: boolean }[];
+  const started = tasks.some((task) => task.completed);
+
+  if (instructionsChanged && tasks.length > 0 && !started) {
+    const { error: deleteError } = await supabase
+      .from('assignment_microtasks')
+      .delete()
+      .eq('assignment_id', assignment.id);
+
+    if (deleteError) throw deleteError;
+  }
+
   const { error: saveError } = await supabase
     .from('assignments')
     .update({
-      attachment_text: attachmentText,
-      attachment_file_ids: fileIds,
-      ...(attachmentText && !hasPlan
+      attachment_text: merged.text,
+      attachment_file_ids: merged.ids,
+      ...(instructionsChanged && !started
         ? { estimated_minutes: null, kind: null, estimated_at: null, estimate_basis: null }
         : {}),
     })
@@ -1091,7 +1149,7 @@ async function readAssignmentFiles(supabase: SupabaseClient, userId: string, for
 
   if (saveError) throw saveError;
 
-  return jsonResponse({ read: attachmentText !== null });
+  return jsonResponse({ read: read.ids });
 }
 
 Deno.serve(async (req) => {
