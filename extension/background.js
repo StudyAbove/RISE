@@ -115,13 +115,73 @@ function syncFromCanvas(origin) {
   syncInProgress ??= (async () => {
     try {
       await chrome.storage.local.set({ canvasOrigin: origin });
-      return await sendSync(await RiseCanvasApi.collect(origin));
+      const payload = await RiseCanvasApi.collect(origin);
+      const result = await sendSync(payload);
+
+      // Runs after the sync is reported, so reading files never slows it down.
+      readAttachedFiles(origin, payload.assignments).catch(() => {});
+      return result;
     } finally {
       syncInProgress = null;
     }
   })();
 
   return syncInProgress;
+}
+
+// Assignments whose files are read per sync, so one sync never runs long;
+// the rest are read on the next ones. The upload limit leaves room for the form.
+const MAX_FILE_READS_PER_SYNC = 10;
+const MAX_UPLOAD_BYTES = 8.5 * 1024 * 1024;
+let readingFiles = false;
+
+/**
+ * Sends Rise the files attached to assignment descriptions, e.g. a PDF of the
+ * instructions, so the estimate and microtasks can use them (#200). Rise says
+ * which still need reading, so each file is only read once.
+ */
+async function readAttachedFiles(origin, assignments) {
+  if (readingFiles) return;
+  readingFiles = true;
+
+  try {
+    const token = await getToken();
+    const linked = assignments
+      .filter((assignment) => assignment.fileIds.length > 0)
+      .slice(0, 300)
+      .map((assignment) => ({ canvasAssignmentId: String(assignment.id), fileIds: assignment.fileIds }));
+
+    if (linked.length === 0) return;
+
+    const { assignments: needed } = await callRise({ action: 'assignmentsNeedingFiles', assignments: linked }, token);
+
+    for (const assignment of needed.slice(0, MAX_FILE_READS_PER_SYNC)) {
+      try {
+        // A failed download skips the assignment until the next sync, while
+        // a type Rise can't read (null) is simply left out.
+        const files = await Promise.all(
+          assignment.fileIds.map((fileId) => RiseCanvasApi.downloadAssignmentFile(origin, fileId)),
+        );
+
+        const form = new FormData();
+        form.set('canvasAssignmentId', assignment.canvasAssignmentId);
+        form.set('fileIds', JSON.stringify(assignment.fileIds));
+
+        let totalBytes = 0;
+        for (const file of files) {
+          if (!file || totalBytes + file.blob.size > MAX_UPLOAD_BYTES) continue;
+          totalBytes += file.blob.size;
+          form.append('file', file.blob, file.name);
+        }
+
+        await callRiseFormData(form, 'readAssignmentFiles', token);
+      } catch {
+        // Try this assignment again on the next sync.
+      }
+    }
+  } finally {
+    readingFiles = false;
+  }
 }
 
 /** Background sync when the student is connected and hasn't synced recently. */

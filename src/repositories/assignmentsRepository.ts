@@ -52,6 +52,7 @@ type AssignmentRow = {
   id: string;
   title: string;
   description: string | null;
+  attachment_text: string | null;
   due_at: string | null;
   completed: boolean;
   completed_at: string | null;
@@ -76,8 +77,21 @@ type AssignmentRow = {
   }[] | null;
 };
 
+/**
+ * The Canvas description plus any instructions read from its attached files
+ * (#200). Matches withAttachmentText in supabase/functions/_shared.
+ */
+function getDescription(row: AssignmentRow): string | null {
+  const description = row.description?.trim() || null;
+  const fromFiles = row.attachment_text?.trim();
+
+  if (!fromFiles) return description;
+
+  return [description, `From the attached files:\n${fromFiles}`].filter(Boolean).join('\n\n');
+}
+
 const ASSIGNMENT_COLUMNS =
-  'id, title, description, due_at, completed, completed_at, source, course_id, points_possible, html_url, estimated_minutes, kind, courses(name, code, color, sync_enabled), assignment_microtasks(id, title, position, estimated_minutes, completed)';
+  'id, title, description, attachment_text, due_at, completed, completed_at, source, course_id, points_possible, html_url, estimated_minutes, kind, courses(name, code, color, sync_enabled), assignment_microtasks(id, title, position, estimated_minutes, completed)';
 
 function toMicrotaskSummaries(row: AssignmentRow): MicrotaskSummary[] {
   return (row.assignment_microtasks ?? [])
@@ -138,7 +152,7 @@ export async function fetchAssignments(): Promise<Assignment[]> {
       return {
         id: row.id,
         title: row.title,
-        description: row.description?.trim() || null,
+        description: getDescription(row),
         // Keep missing or invalid dates as null.
         dueAt:
           parsedDate && Number.isFinite(parsedDate.getTime())
@@ -199,7 +213,7 @@ export async function fetchAssignmentById(
   return {
     id: row.id,
     title: row.title,
-    description: row.description?.trim() || null,
+    description: getDescription(row),
     // Keep missing or invalid dates as null.
     dueAt:
       parsedDate && Number.isFinite(parsedDate.getTime())

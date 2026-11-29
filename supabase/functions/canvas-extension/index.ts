@@ -5,6 +5,8 @@
 // POST { action: 'saveCourseChoices', choices }     → { saved }
 // POST { action: 'sync', ...canvas data }           → { courses, assignments, removed, syncedAt }
 // multipart + x-rise-extension-action: extractSyllabusDocument → { syllabusInfo }
+// POST { action: 'assignmentsNeedingFiles', assignments } → { assignments } still to read (#200)
+// multipart + x-rise-extension-action: readAssignmentFiles → { read } (#200)
 // Prototype actions require the paired extension token and save isolated test runs.
 //   (canvas data includes studentName, saved for the greeting if unset)
 // POST { action: 'disconnect' }                     → { disconnected: true }
@@ -13,7 +15,25 @@
 // header. JWT verification is off for this function (see config.toml) because
 // the extension has no Supabase session of its own.
 
+import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0';
+import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@0.134.0/helpers/zod';
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { unzipSync } from 'npm:fflate@0.8.2';
+import { z } from 'npm:zod@4.6.7';
+
+import {
+  ATTACHMENT_SYSTEM_PROMPT,
+  getFileKind,
+  getImageType,
+  MAX_FILE_BYTES,
+  MAX_UPLOAD_BYTES,
+  normalizeFileIds,
+  officeText,
+  parseAssignmentFiles,
+  readAttachmentText,
+  READ_FILES_AFTER_DUE_MS,
+  sameFiles,
+} from './assignmentFiles.ts';
 
 import {
   buildCanvasNameProfileUpdate,
@@ -905,6 +925,167 @@ async function extractPrototypeDocument(supabase: SupabaseClient, userId: string
   return jsonResponse({ run, syllabusId, syllabusInfo });
 }
 
+// Same model as the other assignment functions; an environment variable can
+// override it if the team changes models.
+const ATTACHMENT_MODEL = Deno.env.get('ATTACHMENT_MODEL') ?? 'claude-haiku-5-5';
+
+const AttachmentSchema = z.object({ instructions: z.string() });
+
+/**
+ * Which of these assignments have attached files Rise hasn't read yet (#200).
+ * Only unfinished work that isn't long past due, so a first sync doesn't send
+ * a whole old term to the AI.
+ */
+async function listAssignmentsNeedingFiles(supabase: SupabaseClient, userId: string, body: unknown) {
+  const linked = parseAssignmentFiles(body).filter((assignment) => assignment.fileIds.length > 0);
+
+  if (linked.length === 0) {
+    return jsonResponse({ assignments: [] });
+  }
+
+  const { data, error } = await supabase
+    .from('assignments')
+    .select('canvas_assignment_id, attachment_file_ids, due_at')
+    .eq('user_id', userId)
+    .eq('completed', false)
+    .is('removed_at', null)
+    .in('canvas_assignment_id', linked.map((assignment) => assignment.canvasAssignmentId));
+
+  if (error) throw error;
+
+  const oldestDue = Date.now() - READ_FILES_AFTER_DUE_MS;
+  const saved = new Map(
+    (data ?? [])
+      .filter((row) => !row.due_at || Date.parse(row.due_at) > oldestDue)
+      .map((row) => [row.canvas_assignment_id, (row.attachment_file_ids ?? []) as string[]]),
+  );
+
+  return jsonResponse({
+    assignments: linked.filter((assignment) => {
+      const readIds = saved.get(assignment.canvasAssignmentId);
+      return readIds !== undefined && !sameFiles(readIds, assignment.fileIds);
+    }),
+  });
+}
+
+function toBase64(bytes: Uint8Array) {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary);
+}
+
+/** One uploaded file as something Claude can read, or null if it can't be. */
+async function toClaudeContent(file: File): Promise<Anthropic.ContentBlockParam | null> {
+  if (file.size === 0 || file.size > MAX_FILE_BYTES) return null;
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const name = file.name.replace(/[\\/\0]/g, '_').slice(0, 120);
+  const kind = getFileKind(name, bytes);
+
+  if (kind === 'pdf') {
+    return {
+      type: 'document',
+      title: name,
+      source: { type: 'base64', media_type: 'application/pdf', data: toBase64(bytes) },
+    };
+  }
+
+  if (kind === 'image') {
+    return { type: 'image', source: { type: 'base64', media_type: getImageType(name), data: toBase64(bytes) } };
+  }
+
+  if (kind === 'docx' || kind === 'pptx') {
+    const text = officeText(kind, unzipSync(bytes)).slice(0, 40_000);
+    return text ? { type: 'text', text: `File "${name}":\n${text}` } : null;
+  }
+
+  return null;
+}
+
+/**
+ * Reads the files attached to one assignment and saves what they ask the
+ * student to do (#200). The estimate and microtasks then use it.
+ */
+async function readAssignmentFiles(supabase: SupabaseClient, userId: string, form: FormData) {
+  const canvasAssignmentId = String(form.get('canvasAssignmentId') ?? '');
+  let fileIds: string[];
+
+  try {
+    fileIds = normalizeFileIds(JSON.parse(String(form.get('fileIds') ?? '[]')));
+  } catch {
+    return jsonResponse({ error: 'Expected the Canvas file IDs.' }, 400);
+  }
+
+  if (!/^\d+$/.test(canvasAssignmentId) || fileIds.length === 0) {
+    return jsonResponse({ error: 'Expected a Canvas assignment and its files.' }, 400);
+  }
+
+  const { data: assignment, error } = await supabase
+    .from('assignments')
+    .select('id, title, courses(name), assignment_microtasks(id)')
+    .eq('user_id', userId)
+    .eq('canvas_assignment_id', canvasAssignmentId)
+    .is('removed_at', null)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!assignment) {
+    return jsonResponse({ error: 'Assignment is unavailable.' }, 404);
+  }
+
+  const files = form.getAll('file').filter((file): file is File => file instanceof File);
+  const content = (await Promise.all(files.slice(0, fileIds.length).map(toClaudeContent)))
+    .filter((block): block is Anthropic.ContentBlockParam => block !== null);
+
+  let attachmentText: string | null = null;
+
+  if (content.length > 0) {
+    const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
+
+    if (!apiKey) {
+      return jsonResponse({ error: 'Reading files is not set up yet.', code: 'ai_unavailable' }, 503);
+    }
+
+    const course = (assignment.courses as { name?: string } | null)?.name;
+    const response = await new Anthropic({ apiKey, maxRetries: 1, timeout: 60_000 }).messages.parse({
+      model: ATTACHMENT_MODEL,
+      max_tokens: 2000,
+      output_config: { effort: 'low', format: zodOutputFormat(AttachmentSchema) },
+      system: ATTACHMENT_SYSTEM_PROMPT,
+      messages: [{
+        role: 'user',
+        content: [
+          ...content,
+          { type: 'text', text: `Assignment: ${assignment.title}${course ? ` (${course})` : ''}` },
+        ],
+      }],
+    });
+
+    attachmentText = readAttachmentText(response.parsed_output?.instructions);
+  }
+
+  // Remember the files even when nothing useful was in them, so they aren't
+  // read again on every sync. New instructions mean a new estimate, unless a
+  // plan already exists (changing it would mark that plan out of date).
+  const hasPlan = ((assignment.assignment_microtasks as unknown[] | null) ?? []).length > 0;
+  const { error: saveError } = await supabase
+    .from('assignments')
+    .update({
+      attachment_text: attachmentText,
+      attachment_file_ids: fileIds,
+      ...(attachmentText && !hasPlan
+        ? { estimated_minutes: null, kind: null, estimated_at: null, estimate_basis: null }
+        : {}),
+    })
+    .eq('id', assignment.id);
+
+  if (saveError) throw saveError;
+
+  return jsonResponse({ read: attachmentText !== null });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -930,6 +1111,19 @@ Deno.serve(async (req) => {
         return jsonResponse({ error: 'The document upload exceeds the 8 MB limit.' }, 413);
       }
       return await extractPrototypeDocument(supabase, tokenUser.userId, await req.formData());
+    }
+    if (documentAction === 'readAssignmentFiles') {
+      if (!req.headers.get('content-type')?.includes('multipart/form-data')) {
+        return jsonResponse({ error: 'Upload the files as multipart form data.' }, 400);
+      }
+      if (Number(req.headers.get('content-length') || 0) > MAX_UPLOAD_BYTES) {
+        return jsonResponse({ error: 'The files are too large to read.' }, 413);
+      }
+      const tokenUser = await findTokenUser(supabase, req.headers.get('x-rise-extension-token'));
+      if (!tokenUser) {
+        return jsonResponse({ error: 'Reconnect the extension to your Rise account.', code: 'reconnect_required' }, 401);
+      }
+      return await readAssignmentFiles(supabase, tokenUser.userId, await req.formData());
     }
     if (documentAction === 'extractSyllabusDocument') {
       if (!req.headers.get('content-type')?.includes('multipart/form-data')) {
@@ -974,6 +1168,10 @@ Deno.serve(async (req) => {
 
     if (body?.action === 'sync') {
       return await syncCanvas(supabase, tokenUser.userId, body);
+    }
+
+    if (body?.action === 'assignmentsNeedingFiles') {
+      return await listAssignmentsNeedingFiles(supabase, tokenUser.userId, body);
     }
 
     if (body?.action === 'extractSyllabusText') {

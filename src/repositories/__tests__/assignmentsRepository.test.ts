@@ -197,6 +197,18 @@ describe('fetchAssignments', () => {
     });
   });
 
+  it('adds instructions read from attached files to the description (#200)', async () => {
+    mockRows.mockReturnValue([
+      { ...assignmentRow(), id: 'a1', description: 'See attached.', attachment_text: 'Answer 1–5.' },
+      { ...assignmentRow(), id: 'a2', description: null, attachment_text: 'Answer 1–5.' },
+    ]);
+
+    const [withDescription, filesOnly] = await fetchAssignments();
+
+    expect(withDescription.description).toBe('See attached.\n\nFrom the attached files:\nAnswer 1–5.');
+    expect(filesOnly.description).toBe('From the attached files:\nAnswer 1–5.');
+  });
+
   it('returns an empty list when no assignments exist', async () => {
     await expect(fetchAssignments()).resolves.toEqual([]);
   });

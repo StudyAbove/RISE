@@ -13,6 +13,10 @@ const RiseCanvasApi = (() => {
   const MAX_SYLLABUS_LENGTH = 50000;
   const MAX_SYLLABUS_FILE_BYTES = 8 * 1024 * 1024;
 
+  // Files attached to an assignment's description that Rise reads (#200).
+  const MAX_ASSIGNMENT_FILES = 3;
+  const ASSIGNMENT_FILE_TYPES = ['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'docx', 'pptx'];
+
   /** Thrown when Canvas has no signed-in session to read with. */
   class CanvasSignedOutError extends Error {
     constructor() {
@@ -390,6 +394,36 @@ const RiseCanvasApi = (() => {
     }
   }
 
+  /**
+   * Canvas files linked or embedded in an assignment's description, e.g.
+   * `/courses/1/files/42?wrap=1` or an image at `/files/42/preview` (#200).
+   */
+  function findFileIds(html) {
+    if (!html) return [];
+    const ids = [...html.matchAll(/(?:href|src|data-api-endpoint)="[^"]*\/files\/(\d+)/g)].map((match) => match[1]);
+    return [...new Set(ids)].slice(0, MAX_ASSIGNMENT_FILES);
+  }
+
+  /** Downloads one attached file, or returns null if Rise can't read its type. */
+  async function downloadAssignmentFile(origin, fileId) {
+    const file = await getCanvasObject(origin, `/api/v1/files/${encodeURIComponent(fileId)}`, 'attached file');
+    const name = String(file.display_name || file.filename || `file-${fileId}`);
+    const extension = name.toLowerCase().split('.').pop();
+
+    if (!ASSIGNMENT_FILE_TYPES.includes(extension) || !file.url || file.size > MAX_SYLLABUS_FILE_BYTES) {
+      return null;
+    }
+
+    const url = new URL(file.url, origin);
+    if (url.protocol !== 'https:') return null;
+
+    const response = await fetch(url.href, { credentials: url.origin === origin ? 'include' : 'omit' });
+    if (!response.ok) throw new Error(`Canvas could not download an attached file (HTTP ${response.status}).`);
+
+    const blob = await response.blob();
+    return blob.size && blob.size <= MAX_SYLLABUS_FILE_BYTES ? { name, blob } : null;
+  }
+
   /** The student's current classes. */
   async function collectCourses(origin) {
     const courses = await getPaged(origin, '/api/v1/courses?enrollment_state=active&include[]=term&include[]=enrollments&per_page=100');
@@ -432,9 +466,10 @@ const RiseCanvasApi = (() => {
         pointsPossible: assignment.points_possible,
         htmlUrl: assignment.html_url,
         submitted: isSubmitted(assignment.submission),
+        fileIds: findFileIds(assignment.description),
       })),
     };
   }
 
-  return { collect, collectCourses, findSyllabusSource, findHtmlSyllabus, findLikelySyllabusPath, downloadSyllabusAttachment };
+  return { collect, collectCourses, downloadAssignmentFile, findSyllabusSource, findHtmlSyllabus, findLikelySyllabusPath, downloadSyllabusAttachment };
 })();
