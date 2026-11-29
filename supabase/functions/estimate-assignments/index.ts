@@ -15,6 +15,8 @@ import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@0.134.0/helpers/zod';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { z } from 'npm:zod@4.6.7';
 
+import { AI_DISABLED_CODE, AI_DISABLED_MESSAGE, isAiDisabled } from '../_shared/aiPreference.ts';
+
 import {
   ASSIGNMENT_KINDS,
   buildEstimatePrompt,
@@ -105,6 +107,10 @@ Deno.serve(async (req) => {
 
     if (userError || !userData.user) {
       return jsonResponse({ error: 'Sign in to RISE first.' }, 401);
+    }
+
+    if (await isAiDisabled(supabase, userData.user.id)) {
+      return jsonResponse({ error: AI_DISABLED_MESSAGE, code: AI_DISABLED_CODE }, 403);
     }
 
     // Soonest due first, so what's coming up gets a real estimate first.

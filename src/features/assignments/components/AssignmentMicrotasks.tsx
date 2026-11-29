@@ -16,6 +16,7 @@ import {
   setMicrotaskCompleted,
   type Microtask,
 } from '../../../repositories/microtasksRepository';
+import { loadAiDisabled } from '../../settings/services/aiPreferenceService';
 import { colors, statusColors } from '../../../theme/colors';
 import { textStyles } from '../../../theme/typography';
 import { formatEstimate } from '../utils/assignmentEstimate';
@@ -50,6 +51,8 @@ export function AssignmentMicrotasks({
   const [reloadCount, setReloadCount] = useState(0);
   const [updatingTaskId, setUpdatingTaskId] = useState<string | null>(null);
   const [completionError, setCompletionError] = useState('');
+  // Turned off in Settings: saved tasks still show, new ones aren't made.
+  const [aiDisabled, setAiDisabled] = useState(loadAiDisabled);
   const completionInProgress = useRef(false);
 
   // Ignore old requests after this component reloads or unmounts.
@@ -67,6 +70,9 @@ export function AssignmentMicrotasks({
       setNotice('');
       setGenerating(false);
 
+      const aiOff = loadAiDisabled();
+      setAiDisabled(aiOff);
+
       try {
         const savedTasks = await fetchMicrotasks(assignment.id);
 
@@ -78,7 +84,8 @@ export function AssignmentMicrotasks({
         if (
           savedTasks.length === 0 &&
           hasSavedEstimate &&
-          !assignment.completed
+          !assignment.completed &&
+          !aiOff
         ) {
           await generateTasks();
           return;
@@ -323,6 +330,12 @@ export function AssignmentMicrotasks({
 
       if (
         error instanceof MicrotaskGenerationError &&
+        error.code === 'ai_disabled'
+      ) {
+        // Turned off on another device since this one last checked.
+        setAiDisabled(true);
+      } else if (
+        error instanceof MicrotaskGenerationError &&
         error.code === 'estimate_required'
       ) {
         setNotice(
@@ -471,14 +484,22 @@ export function AssignmentMicrotasks({
                 No microtasks available yet.
               </Text>
 
-              {!hasSavedEstimate && !assignment.completed && (
+              {aiDisabled && !assignment.completed && (
+                <Text style={styles.messageText}>
+                  AI features are turned off in Settings, so RISE won’t
+                  create microtasks.
+                </Text>
+              )}
+
+              {!aiDisabled && !hasSavedEstimate && !assignment.completed && (
                 <Text style={styles.messageText}>
                   A saved assignment time estimate is needed before
                   creating microtasks.
                 </Text>
               )}
 
-              {hasSavedEstimate &&
+              {!aiDisabled &&
+                hasSavedEstimate &&
                 !assignment.completed &&
                 notice !== '' && (
                   <Pressable
