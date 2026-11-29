@@ -96,22 +96,35 @@ export function buildMicrotaskPrompt(
   })}`;
 }
 
-// With only a title there's nothing for the AI to break down, so the plan is
-// a single task covering the whole estimate (#198).
+// With only a title there's nothing for the AI to break down (#198). The plan
+// is "Complete <title>", split into parts when it's longer than one microtask
+// may be, e.g. 150 minutes becomes two 75-minute parts.
 export function buildTitleOnlyPlan(
   assignment: AssignmentToBreakDown,
 ): MicrotaskPlan | null {
   if (assignment.description?.trim()) return null;
 
-  validateTotalMinutes(assignment.estimatedMinutes);
+  const total = assignment.estimatedMinutes;
+  validateTotalMinutes(total);
 
-  return {
-    status: 'ready',
-    tasks: [{
-      title: `Complete ${assignment.title.trim()}`.slice(0, 200),
-      minutes: assignment.estimatedMinutes,
-    }],
-  };
+  const parts = Math.ceil(total / MAX_MICROTASK_MINUTES);
+
+  if (parts > MAX_MICROTASKS) {
+    throw new InvalidMicrotaskPlanError(
+      'This estimate is too long for one microtask plan.',
+    );
+  }
+
+  const title = `Complete ${assignment.title.trim()}`.slice(0, 180);
+
+  // Spread the minutes evenly; any leftover goes to the first parts.
+  const tasks = Array.from({ length: parts }, (_, index) => ({
+    title: parts === 1 ? title : `${title} (part ${index + 1} of ${parts})`,
+    minutes:
+      Math.floor(total / parts) + (index < total % parts ? 1 : 0),
+  }));
+
+  return { status: 'ready', tasks };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

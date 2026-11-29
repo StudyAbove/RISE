@@ -258,11 +258,26 @@ describe('buildTitleOnlyPlan (#198)', () => {
   };
 
   it('makes one task for the whole estimate when there is no description', () => {
-    expect(buildTitleOnlyPlan(assignment)).toEqual({
+    expect(buildTitleOnlyPlan({ ...assignment, estimatedMinutes: 60 })).toEqual({
       status: 'ready',
-      tasks: [{ title: 'Complete Chapter 4 Worksheet', minutes: 120 }],
+      tasks: [{ title: 'Complete Chapter 4 Worksheet', minutes: 60 }],
     });
-    expect(buildTitleOnlyPlan({ ...assignment, description: '   ' })?.tasks).toHaveLength(1);
+    expect(buildTitleOnlyPlan({ ...assignment, description: '   ' })).not.toBeNull();
+  });
+
+  it('splits estimates over 90 minutes into parts that each fit', () => {
+    expect(buildTitleOnlyPlan({ ...assignment, estimatedMinutes: 185 })?.tasks).toEqual([
+      { title: 'Complete Chapter 4 Worksheet (part 1 of 3)', minutes: 62 },
+      { title: 'Complete Chapter 4 Worksheet (part 2 of 3)', minutes: 62 },
+      { title: 'Complete Chapter 4 Worksheet (part 3 of 3)', minutes: 61 },
+    ]);
+  });
+
+  it('is accepted by the same checks as an AI plan', () => {
+    for (const estimatedMinutes of [60, 90, 91, 180, 1080]) {
+      const plan = buildTitleOnlyPlan({ ...assignment, estimatedMinutes });
+      expect(readMicrotaskPlan(plan, estimatedMinutes)).toEqual(plan);
+    }
   });
 
   it('leaves assignments with a description to the AI', () => {
