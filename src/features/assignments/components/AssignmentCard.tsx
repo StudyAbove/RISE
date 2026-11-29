@@ -51,11 +51,14 @@ export function AssignmentCard({
   today,
   variant = 'list',
   getAhead = false,
+  onMarkDone,
 }: {
   assignment: Assignment;
   today: Date;
   variant?: 'list' | 'home';
   getAhead?: boolean;
+  /** Adds a "Mark done" action, so VoiceOver users don't need to swipe (#199). */
+  onMarkDone?: () => void;
 }) {
   const isHome = variant === 'home';
 
@@ -111,6 +114,10 @@ export function AssignmentCard({
           : `${assignment.title}. ${priority ? `${PRIORITY_ACCESSIBILITY_LABELS[priority]}. ` : ''}Course: ${courseLabel}. ${dueLabel}. ${description}. ${completionPercent}% complete.`
       }
       accessibilityHint="Opens assignment details"
+      accessibilityActions={onMarkDone ? [{ name: 'markDone', label: 'Mark done' }] : undefined}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === 'markDone') onMarkDone?.();
+      }}
       onPress={() =>
         navigation.navigate('AssignmentDetails', {
           assignmentId: assignment.id,

@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  LayoutAnimation,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -15,12 +17,14 @@ import { useCurrentDate } from '../../../hooks/useCurrentDate';
 import { supabase } from '../../../lib/supabase';
 import {
   fetchAssignments,
+  markAssignmentCompleted,
   type Assignment,
 } from '../../../repositories/assignmentsRepository';
 import { colors } from '../../../theme/colors';
 import { textStyles } from '../../../theme/typography';
 import { AssignmentCard } from '../components/AssignmentCard';
 import { SectionHeader } from '../components/SectionHeader';
+import { SwipeToComplete } from '../components/SwipeToComplete';
 import { getAssignmentListSections } from '../utils/assignmentListSections';
 
 type LoadStatus = 'loading' | 'ready' | 'signedOut' | 'error';
@@ -97,6 +101,26 @@ export function AssignmentsScreen() {
 
   const refreshAssignments = () => {
     setReloadCount((count) => count + 1);
+  };
+
+  // For work turned in outside Canvas, e.g. in person (#199).
+  // Moves the assignment to Past once the database has saved it.
+  const completeAssignment = async (assignmentId: string) => {
+    try {
+      await markAssignmentCompleted(assignmentId);
+    } catch (error) {
+      Alert.alert('Couldn’t mark it done', 'Please check your connection and try again.');
+      throw error;
+    }
+
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setAssignments((current) =>
+      current.map((assignment) =>
+        assignment.id === assignmentId
+          ? { ...assignment, completed: true, completedAt: new Date() }
+          : assignment,
+      ),
+    );
   };
 
   const pullToRefresh = () => {
@@ -190,11 +214,16 @@ export function AssignmentsScreen() {
 
         {status === 'ready' &&
           currentAssignments.map((assignment) => (
-            <AssignmentCard
+            <SwipeToComplete
               key={assignment.id}
-              assignment={assignment}
-              today={date}
-            />
+              onComplete={() => completeAssignment(assignment.id)}
+            >
+              <AssignmentCard
+                assignment={assignment}
+                today={date}
+                onMarkDone={() => void completeAssignment(assignment.id).catch(() => {})}
+              />
+            </SwipeToComplete>
           ))}
 
         {status === 'ready' && pastAssignments.length > 0 && (

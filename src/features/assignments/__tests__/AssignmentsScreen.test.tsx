@@ -1,9 +1,11 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { Alert } from 'react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import type { Assignment } from '../../../repositories/assignmentsRepository';
 import { AssignmentsScreen } from '../screens/AssignmentsScreen';
 
 const mockFetchAssignments = jest.fn();
+const mockMarkAssignmentCompleted = jest.fn();
 
 // Monday, November 9, 2026 at noon, local time.
 const mockNow = new Date(2026, 10, 9, 12, 0);
@@ -45,6 +47,7 @@ jest.mock('../../../lib/supabase', () => ({
 
 jest.mock('../../../repositories/assignmentsRepository', () => ({
   fetchAssignments: () => mockFetchAssignments(),
+  markAssignmentCompleted: (id: string) => mockMarkAssignmentCompleted(id),
 }));
 
 function assignment(overrides: Partial<Assignment>): Assignment {
@@ -76,6 +79,7 @@ const titlesOnScreen = () =>
 describe('AssignmentsScreen', () => {
   beforeEach(() => {
     mockFetchAssignments.mockReset();
+    mockMarkAssignmentCompleted.mockReset();
   });
 
   it('lists the most urgent work first and hides past assignments', async () => {
@@ -134,5 +138,41 @@ describe('AssignmentsScreen', () => {
     await render(<AssignmentsScreen />);
 
     expect(await screen.findByText('You’re all caught up!')).toBeTruthy();
+  });
+
+  // Swiping uses the same completion as VoiceOver's "Mark done" action (#199).
+  const markDone = (title: string) =>
+    fireEvent(screen.getByLabelText(new RegExp(`^${title}\\.`)), 'accessibilityAction', {
+      nativeEvent: { actionName: 'markDone' },
+    });
+
+  it('moves an assignment to Past when it is marked done', async () => {
+    mockFetchAssignments.mockResolvedValue([
+      assignment({ id: 'essay', title: 'Essay' }),
+      assignment({ id: 'poster', title: 'Poster Session', dueAt: null }),
+    ]);
+    mockMarkAssignmentCompleted.mockResolvedValue(undefined);
+
+    await render(<AssignmentsScreen />);
+    await screen.findByLabelText(/^Poster Session\./);
+    await markDone('Poster Session');
+
+    expect(await screen.findByLabelText('Show 1 past assignments')).toBeTruthy();
+    expect(mockMarkAssignmentCompleted).toHaveBeenCalledWith('poster');
+    expect(titlesOnScreen()).toEqual(['Essay']);
+  });
+
+  it('keeps the assignment and explains when marking it done fails', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockFetchAssignments.mockResolvedValue([assignment({ id: 'essay', title: 'Essay' })]);
+    mockMarkAssignmentCompleted.mockRejectedValue(new Error('offline'));
+
+    await render(<AssignmentsScreen />);
+    await screen.findByLabelText(/^Essay\./);
+    await markDone('Essay');
+
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    expect(titlesOnScreen()).toEqual(['Essay']);
+    alert.mockRestore();
   });
 });
