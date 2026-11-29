@@ -225,27 +225,6 @@ export async function fetchAssignmentById(
     microtasks: toMicrotaskSummaries(row),
   };
 }
-/**
- * Mark an assignment complete, e.g. once all its microtasks are done (#197).
- * The database records when it was completed.
- */
-export async function markAssignmentCompleted(assignmentId: string): Promise<void> {
-  const { data, error } = await supabase
-    .from('assignments')
-    .update({ completed: true })
-    .eq('id', assignmentId)
-    .select('completed')
-    .maybeSingle();
-
-  if (error) {
-    throw error;
-  }
-
-  if (!data?.completed) {
-    throw new Error('Could not complete the assignment. Please try again.');
-  }
-}
-
 // Each call estimates up to 25 assignments; stop after this many calls.
 const MAX_ESTIMATE_ROUNDS = 4;
 
