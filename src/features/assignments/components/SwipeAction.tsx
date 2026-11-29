@@ -1,14 +1,17 @@
 import { useRef, type ReactNode } from 'react';
 import { Animated, PanResponder, Pressable, Text, View } from 'react-native';
 
+import CheckIcon from '../../../../assets/icons/calendar/check.svg';
+import UndoIcon from '../../../../assets/icons/reverse-left.svg';
 import { REVEAL_WIDTH, styles } from './SwipeAction.styles';
 
 // Swiping past this share of the row's width acts without a tap.
 const FULL_SWIPE_RATIO = 0.55;
 
+// Icons are Untitled UI, like the rest of the app's icons.
 const ACTIONS = {
-  done: { label: '✓ Done', direction: 1 },
-  undo: { label: '↩ Undo', direction: -1 },
+  done: { label: 'Done', Icon: CheckIcon, direction: 1 },
+  undo: { label: 'Undo', Icon: UndoIcon, direction: -1 },
 } as const;
 
 type Props = {
@@ -24,7 +27,7 @@ type Props = {
  * shows the button, a full swipe does it right away.
  */
 export function SwipeAction({ action, onAction, children }: Props) {
-  const { label, direction } = ACTIONS[action];
+  const { label, Icon, direction } = ACTIONS[action];
   const translateX = useRef(new Animated.Value(0)).current;
   const width = useRef(0);
   // How far open the row rests: 0 closed, REVEAL_WIDTH with its button showing.
@@ -98,6 +101,7 @@ export function SwipeAction({ action, onAction, children }: Props) {
         ]}
       >
         <Pressable onPress={act} style={styles.button}>
+          <Icon width={18} height={18} />
           <Text style={styles.buttonText}>{label}</Text>
         </Pressable>
       </Animated.View>

@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native';
 
-import { colors } from '../../../theme/colors';
+import { colors, statusColors } from '../../../theme/colors';
 import { fonts } from '../../../theme/typography';
 
 // How far a short swipe opens the row to show its button.
@@ -24,11 +24,13 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.eucalyptus,
   },
   undo: {
-    backgroundColor: colors.mutedGrayGreen,
+    backgroundColor: statusColors.urgentRed,
   },
   button: {
     width: REVEAL_WIDTH,
     height: '100%',
+    flexDirection: 'row',
+    gap: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },
