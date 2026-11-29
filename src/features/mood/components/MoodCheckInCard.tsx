@@ -1,17 +1,10 @@
 import { Image, Pressable, Text, View } from 'react-native';
 
-import { MOODS, type Mood } from '../../../repositories/moodCheckInsRepository';
+import { MOODS } from '../../../repositories/moodCheckInsRepository';
 import { useMoodCheckIn } from '../hooks/useMoodCheckIn';
+import { MOOD_DETAILS } from '../utils/moodDetails';
 import { MoodSlider } from './MoodSlider';
 import { styles } from './MoodCheckInCard.styles';
-
-const MOOD_DETAILS: Record<Mood, { label: string; icon: number }> = {
-  stressed: { label: 'Stressed', icon: require('../../../../assets/images/mood/stressed.png') },
-  tired: { label: 'Tired', icon: require('../../../../assets/images/mood/tired.png') },
-  anxious: { label: 'Anxious', icon: require('../../../../assets/images/mood/anxious.png') },
-  focused: { label: 'Focused', icon: require('../../../../assets/images/mood/focused.png') },
-  motivated: { label: 'Motivated', icon: require('../../../../assets/images/mood/motivated.png') },
-};
 
 interface MoodCheckInCardProps {
   today: Date;

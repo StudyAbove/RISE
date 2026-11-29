@@ -29,6 +29,8 @@ export type RootStackParamList = {
   ClassWeek: { courseId: string; courseLabel: string };
   /** Streak details, opened from the streak indicator on Home (#7). */
   Streak: undefined;
+  /** Mood trends, opened from the Mood trends card on Analytics (#52). */
+  MoodTrends: undefined;
   FocusSession: {
     assignmentId: string;
     assignmentTitle: string;
