@@ -225,14 +225,18 @@ export async function fetchAssignmentById(
     microtasks: toMicrotaskSummaries(row),
   };
 }
+
 /**
- * Mark an assignment complete, e.g. when it's swiped done on List (#199).
- * The database records when it was completed.
+ * Mark an assignment done or not done, e.g. by swiping it on List (#199).
+ * The database records when it was completed, and clears that on undo.
  */
-export async function markAssignmentCompleted(assignmentId: string): Promise<void> {
+export async function setAssignmentCompleted(
+  assignmentId: string,
+  completed: boolean,
+): Promise<void> {
   const { data, error } = await supabase
     .from('assignments')
-    .update({ completed: true })
+    .update({ completed })
     .eq('id', assignmentId)
     .select('completed')
     .maybeSingle();
@@ -241,8 +245,8 @@ export async function markAssignmentCompleted(assignmentId: string): Promise<voi
     throw error;
   }
 
-  if (!data?.completed) {
-    throw new Error('Could not complete the assignment. Please try again.');
+  if (data?.completed !== completed) {
+    throw new Error('Could not save the assignment. Please try again.');
   }
 }
 
