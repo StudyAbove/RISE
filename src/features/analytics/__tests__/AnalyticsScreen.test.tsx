@@ -39,7 +39,7 @@ const OFF_MESSAGE =
   'Analytics are off. If you want to track your study time, mood trends, and break breakdowns, go to settings';
 
 beforeEach(() => {
-  mockLoadAnalyticsDisabled.mockReturnValue(false);
+  mockLoadAnalyticsDisabled.mockResolvedValue(false);
   mockFetchAnalyticsDisabled.mockResolvedValue(false);
   // Sunday, November 15, 2026; the week began Monday, November 9.
   jest.useFakeTimers({ now: new Date(2026, 10, 15, 18, 0) });
@@ -78,7 +78,7 @@ describe('AnalyticsScreen: time spent studying (#49, AC3)', () => {
 
 describe('AnalyticsScreen: Analytics turned off in Settings', () => {
   it('says Analytics are off instead of showing progress', async () => {
-    mockLoadAnalyticsDisabled.mockReturnValue(true);
+    mockLoadAnalyticsDisabled.mockResolvedValue(true);
     mockFetchAnalyticsDisabled.mockResolvedValue(true);
     await render(<AnalyticsScreen />);
 
@@ -88,7 +88,7 @@ describe('AnalyticsScreen: Analytics turned off in Settings', () => {
   });
 
   it('shows progress again once the profile says Analytics is back on', async () => {
-    mockLoadAnalyticsDisabled.mockReturnValue(true);
+    mockLoadAnalyticsDisabled.mockResolvedValue(true);
     mockFetchAnalyticsDisabled.mockResolvedValue(false);
     mockGetTotalStudySeconds.mockResolvedValue(3600);
     await render(<AnalyticsScreen />);

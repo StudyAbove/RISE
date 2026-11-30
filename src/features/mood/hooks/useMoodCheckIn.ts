@@ -60,7 +60,7 @@ export function useMoodCheckIn(today: Date) {
 
   const save = useCallback(async () => {
     // RISE doesn't keep mood history while Analytics is off in Settings.
-    if (loadAnalyticsDisabled()) {
+    if (await loadAnalyticsDisabled()) {
       setSaveStatus('analyticsOff');
       return;
     }

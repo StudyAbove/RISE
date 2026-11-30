@@ -108,7 +108,7 @@ export async function saveCheckIn(day: Date, ratings: MoodRatings): Promise<bool
     throw new Error('Each mood is rated from 1 to 5.');
   }
 
-  if (DEV_SKIP_AUTH || loadAnalyticsDisabled()) {
+  if (DEV_SKIP_AUTH || (await loadAnalyticsDisabled())) {
     return false;
   }
 

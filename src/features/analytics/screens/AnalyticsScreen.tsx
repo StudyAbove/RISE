@@ -26,7 +26,9 @@ import { styles } from './AnalyticsScreen.styles';
 export function AnalyticsScreen() {
   const titleRef = useRef<Text>(null);
   const [studySeconds, setStudySeconds] = useState<number | null>(null);
-  const [analyticsDisabled, setAnalyticsDisabled] = useState(loadAnalyticsDisabled);
+  // null until this device's copy of the choice is read, so neither the
+  // charts nor the off message flash up first.
+  const [analyticsDisabled, setAnalyticsDisabled] = useState<boolean | null>(null);
 
   // This week's recorded study time (#49), from Monday, reloaded each time
   // the tab opens so a session that just ended counts. The Analytics choice
@@ -47,16 +49,19 @@ export function AnalyticsScreen() {
           });
       }
 
-      const disabledOnDevice = loadAnalyticsDisabled();
-      setAnalyticsDisabled(disabledOnDevice);
-
-      if (!disabledOnDevice) loadStudyTime();
-
-      fetchAnalyticsDisabled()
-        .then((disabled) => {
+      loadAnalyticsDisabled()
+        .then((disabledOnDevice) => {
           if (!active) return;
-          setAnalyticsDisabled(disabled);
-          if (disabledOnDevice && !disabled) loadStudyTime();
+
+          setAnalyticsDisabled(disabledOnDevice);
+          if (!disabledOnDevice) loadStudyTime();
+
+          return fetchAnalyticsDisabled().then((disabled) => {
+            if (!active) return;
+
+            setAnalyticsDisabled(disabled);
+            if (disabledOnDevice && !disabled) loadStudyTime();
+          });
         })
         .catch((error: Error) => {
           console.log('Could not load analytics preference:', error.message);
@@ -75,7 +80,7 @@ export function AnalyticsScreen() {
         subtitle="Your progress tells a bigger story."
         titleRef={titleRef}
       />
-      {analyticsDisabled ? (
+      {analyticsDisabled === null ? null : analyticsDisabled ? (
         <Text style={styles.offMessage}>{ANALYTICS_OFF_MESSAGE}</Text>
       ) : (
         <>

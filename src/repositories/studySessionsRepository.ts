@@ -26,7 +26,7 @@ export async function recordStudySession(session: StudySessionInput): Promise<bo
   if (
     DEV_SKIP_AUTH ||
     !(focusedSeconds >= MIN_RECORDED_SECONDS) ||
-    loadAnalyticsDisabled()
+    (await loadAnalyticsDisabled())
   ) {
     return false;
   }

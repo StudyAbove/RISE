@@ -30,7 +30,7 @@ function toggle() {
 describe('AnalyticsSettingsRow', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockLoadAnalyticsDisabled.mockReturnValue(false);
+    mockLoadAnalyticsDisabled.mockResolvedValue(false);
     mockFetchAnalyticsDisabled.mockResolvedValue(false);
     mockSaveAnalyticsDisabled.mockResolvedValue(undefined);
   });
@@ -82,7 +82,7 @@ describe('AnalyticsSettingsRow', () => {
   });
 
   it('turns analytics back on without a warning', async () => {
-    mockLoadAnalyticsDisabled.mockReturnValue(true);
+    mockLoadAnalyticsDisabled.mockResolvedValue(true);
     mockFetchAnalyticsDisabled.mockResolvedValue(true);
 
     await render(<AnalyticsSettingsRow />);

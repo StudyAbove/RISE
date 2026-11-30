@@ -5,19 +5,30 @@ import { supabase } from '../../../lib/supabase';
 
 /**
  * Whether the student turned off Analytics, so RISE stops saving their
- * history (such as recorded study sessions).
+ * history (recorded study sessions and mood check-ins).
  *
  * The profile's analytics_disabled column is the source of truth, and the
- * database drops new study sessions while it's on. This device keeps a copy
- * so saving can be skipped right away without waiting on the network.
+ * database drops new history while it's on. This device keeps a copy for each
+ * account, so saving can be skipped right away without waiting on the
+ * network, and another student signing in on the same device starts with
+ * their own choice.
  */
-const ANALYTICS_DISABLED_KEY =
-  'rise.analyticsDisabled';
+function storageKey(userId: string): string {
+  return `rise.analyticsDisabled.${userId}`;
+}
 
-/** The last value saved on this device. Analytics is on until turned off. */
-export function loadAnalyticsDisabled(): boolean {
+/** The signed-in student's ID from the saved session, without a network call. */
+async function getSignedInUserId(): Promise<string | null> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  return session?.user.id ?? null;
+}
+
+function readStoredChoice(userId: string): boolean {
   try {
-    return Storage.getItemSync(ANALYTICS_DISABLED_KEY) === 'true';
+    return Storage.getItemSync(storageKey(userId)) === 'true';
   } catch (error) {
     console.log(
       'Could not load analytics preference:',
@@ -29,11 +40,12 @@ export function loadAnalyticsDisabled(): boolean {
 }
 
 function rememberAnalyticsDisabled(
+  userId: string,
   disabled: boolean,
 ): void {
   try {
     Storage.setItemSync(
-      ANALYTICS_DISABLED_KEY,
+      storageKey(userId),
       disabled ? 'true' : 'false',
     );
   } catch (error) {
@@ -45,26 +57,43 @@ function rememberAnalyticsDisabled(
 }
 
 /**
+ * The signed-in student's last choice saved on this device. Analytics is on
+ * until they turn it off, and for no one signed in.
+ */
+export async function loadAnalyticsDisabled(): Promise<boolean> {
+  try {
+    const userId = await getSignedInUserId();
+
+    return userId ? readStoredChoice(userId) : false;
+  } catch (error) {
+    console.log(
+      'Could not load analytics preference:',
+      error,
+    );
+
+    return false;
+  }
+}
+
+/**
  * Reads the choice from the student's profile and updates this device's copy.
- * Signed out, it falls back to this device's copy.
+ * With no one signed in, Analytics counts as on.
  */
 export async function fetchAnalyticsDisabled(): Promise<boolean> {
-  if (DEV_LOCAL_ANALYTICS_PREFERENCE) {
-    return loadAnalyticsDisabled();
+  const userId = await getSignedInUserId();
+
+  if (!userId) {
+    return false;
   }
 
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-
-  if (!session) {
-    return loadAnalyticsDisabled();
+  if (DEV_LOCAL_ANALYTICS_PREFERENCE) {
+    return readStoredChoice(userId);
   }
 
   const { data, error } = await supabase
     .from('profiles')
     .select('analytics_disabled')
-    .eq('id', session.user.id)
+    .eq('id', userId)
     .maybeSingle();
 
   if (error) {
@@ -74,20 +103,19 @@ export async function fetchAnalyticsDisabled(): Promise<boolean> {
   const disabled =
     data?.analytics_disabled === true;
 
-  rememberAnalyticsDisabled(disabled);
+  rememberAnalyticsDisabled(userId, disabled);
 
   return disabled;
 }
 
-/** Saves the choice to the student's profile, then to this device. */
+/**
+ * Saves the choice to the student's profile, then to this device. Throws
+ * unless the profile comes back with the new value, since an update that
+ * matches no profile doesn't report an error on its own.
+ */
 export async function saveAnalyticsDisabled(
   disabled: boolean,
 ): Promise<void> {
-  if (DEV_LOCAL_ANALYTICS_PREFERENCE) {
-    rememberAnalyticsDisabled(disabled);
-    return;
-  }
-
   const {
     data: { user },
     error: userError,
@@ -101,14 +129,25 @@ export async function saveAnalyticsDisabled(
     throw new Error('No signed-in user was found.');
   }
 
-  const { error } = await supabase
+  if (DEV_LOCAL_ANALYTICS_PREFERENCE) {
+    rememberAnalyticsDisabled(user.id, disabled);
+    return;
+  }
+
+  const { data, error } = await supabase
     .from('profiles')
     .update({ analytics_disabled: disabled })
-    .eq('id', user.id);
+    .eq('id', user.id)
+    .select('analytics_disabled')
+    .maybeSingle();
 
   if (error) {
     throw error;
   }
 
-  rememberAnalyticsDisabled(disabled);
+  if (data?.analytics_disabled !== disabled) {
+    throw new Error('The profile was not updated.');
+  }
+
+  rememberAnalyticsDisabled(user.id, disabled);
 }

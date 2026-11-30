@@ -51,9 +51,8 @@ export function AnalyticsSettingsRow() {
   const [
     analyticsDisabled,
     setAnalyticsDisabled,
-  ] = useState(
-    loadAnalyticsDisabled,
-  );
+  // null until this device's copy of the choice is read.
+  ] = useState<boolean | null>(null);
 
   const [
     isWarningVisible,
@@ -70,13 +69,20 @@ export function AnalyticsSettingsRow() {
     setErrorMessage,
   ] = useState('');
 
-  // The choice may have changed on another device.
+  // This device's copy first, then the profile, since the choice may have
+  // changed on another device.
   useEffect(() => {
     let active = true;
 
-    fetchAnalyticsDisabled()
-      .then((disabled) => {
-        if (active) setAnalyticsDisabled(disabled);
+    loadAnalyticsDisabled()
+      .then((disabledOnDevice) => {
+        if (!active) return;
+
+        setAnalyticsDisabled(disabledOnDevice);
+
+        return fetchAnalyticsDisabled().then((disabled) => {
+          if (active) setAnalyticsDisabled(disabled);
+        });
       })
       .catch((error) => {
         console.log(
@@ -113,7 +119,7 @@ export function AnalyticsSettingsRow() {
   }
 
   function handleToggle() {
-    if (isSaving) return;
+    if (isSaving || analyticsDisabled === null) return;
 
     if (analyticsDisabled) {
       void save(false);
@@ -156,10 +162,10 @@ export function AnalyticsSettingsRow() {
         </Text>
 
         <SettingsToggle
-          value={!analyticsDisabled}
+          value={analyticsDisabled !== true}
           onPress={handleToggle}
           label={ANALYTICS_TOGGLE_LABEL}
-          disabled={isSaving}
+          disabled={isSaving || analyticsDisabled === null}
         />
       </View>
 
