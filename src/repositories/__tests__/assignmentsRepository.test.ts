@@ -1,6 +1,7 @@
 import {
   fetchAssignmentById,
   fetchAssignments,
+  fetchCompletionDates,
 } from '../assignmentsRepository';
 
 const mockRows = jest.fn();
@@ -32,6 +33,7 @@ jest.mock('../../lib/supabase', () => {
 
             return query;
           },
+          not: () => query,
           order: () => query,
           range: (from: number, to: number) => {
             first = from;
@@ -316,5 +318,38 @@ describe('fetchAssignmentById', () => {
     mockError.mockReturnValue(error);
 
     await expect(fetchAssignmentById('a1')).rejects.toBe(error);
+  });
+});
+describe('fetchCompletionDates', () => {
+  const done = (id: string, completedAt: string, dueAt: string | null, syncEnabled: boolean | null = true) => ({
+    id,
+    completed_at: completedAt,
+    due_at: dueAt,
+    courses: { sync_enabled: syncEnabled },
+  });
+
+  it('returns when work finished on time was completed, leaving out late work (#28)', async () => {
+    mockRows.mockReturnValue([
+      done('onTime', '2026-11-10T12:00:00Z', '2026-11-11T23:59:00Z'),
+      done('rightAtDue', '2026-11-12T23:59:00Z', '2026-11-12T23:59:00Z'),
+      done('late', '2026-11-14T12:00:00Z', '2026-11-13T23:59:00Z'),
+      // No due date: it can't be late.
+      done('noDueDate', '2026-11-15T09:00:00Z', null),
+    ]);
+
+    await expect(fetchCompletionDates()).resolves.toEqual([
+      new Date('2026-11-10T12:00:00Z'),
+      new Date('2026-11-12T23:59:00Z'),
+      new Date('2026-11-15T09:00:00Z'),
+    ]);
+  });
+
+  it('leaves out classes the student stopped syncing', async () => {
+    mockRows.mockReturnValue([
+      done('synced', '2026-11-10T12:00:00Z', null),
+      done('notSynced', '2026-11-10T12:00:00Z', null, false),
+    ]);
+
+    await expect(fetchCompletionDates()).resolves.toEqual([new Date('2026-11-10T12:00:00Z')]);
   });
 });

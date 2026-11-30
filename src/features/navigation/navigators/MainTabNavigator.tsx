@@ -1,3 +1,4 @@
+import { usePendingBreakSync } from '../../../hooks/usePendingBreakSync';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 
 import { AppTourController } from '../../appTour/AppTourController';
@@ -14,6 +15,7 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
  * The optional app tour remains available through the shared tab bar.
  */
 export function MainTabNavigator() {
+  usePendingBreakSync();
   return (
     <Tab.Navigator
       initialRouteName="Home"

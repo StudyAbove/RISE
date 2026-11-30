@@ -1,3 +1,4 @@
+import { isCompletedOnTime } from '../features/analytics/utils/completedAssignments';
 import type { AssignmentKind } from '../features/assignments/utils/assignmentEstimate';
 import {
   removeCourseCodeSection,
@@ -270,6 +271,52 @@ export async function setAssignmentCompleted(
   if (data?.completed !== completed) {
     throw new Error('Could not save the assignment. Please try again.');
   }
+}
+
+/**
+ * When each assignment finished on time was completed, for Analytics' count
+ * of assignments completed (#29). Late work doesn't count (#28; see
+ * isCompletedOnTime). Leaves out the same assignments List does: removed from
+ * Canvas, or from classes the student stopped syncing.
+ */
+export async function fetchCompletionDates(): Promise<Date[]> {
+  const dates: Date[] = [];
+  let offset = 0;
+
+  while (true) {
+    const { data, error } = await supabase
+      .from('assignments')
+      .select('id, completed_at, due_at, courses(sync_enabled)')
+      .eq('completed', true)
+      .not('completed_at', 'is', null)
+      .is('removed_at', null)
+      .order('id', { ascending: true })
+      .range(offset, offset + PAGE_SIZE - 1);
+
+    if (error) {
+      throw error;
+    }
+
+    const batch = (data ?? []) as unknown as {
+      completed_at: string;
+      due_at: string | null;
+      courses: { sync_enabled: boolean | null } | null;
+    }[];
+
+    if (batch.length === 0) break;
+
+    for (const row of batch) {
+      const completedAt = new Date(row.completed_at);
+      const dueAt = row.due_at ? new Date(row.due_at) : null;
+
+      if (row.courses?.sync_enabled !== false && isCompletedOnTime({ completedAt, dueAt })) {
+        dates.push(completedAt);
+      }
+    }
+    offset += batch.length;
+  }
+
+  return dates;
 }
 
 // Each call estimates up to 25 assignments; stop after this many calls.

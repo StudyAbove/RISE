@@ -1,18 +1,11 @@
-import { render, screen } from '@testing-library/react-native';
+import { NavigationContainer } from '@react-navigation/native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import { AnalyticsScreen } from '../screens/AnalyticsScreen';
+import { AnalyticsStackNavigator } from '../navigation/AnalyticsStackNavigator';
 
-// Run focus effects once, as if the tab were opened.
-jest.mock('@react-navigation/native', () => ({
-  ...jest.requireActual('@react-navigation/native'),
-  useFocusEffect: (effect: () => () => void) => jest.requireActual('react').useEffect(effect, [effect]),
-  // For the Mood trends card (#52).
-  useNavigation: () => ({ navigate: jest.fn() }),
-}));
-
-jest.mock('../../../repositories/moodCheckInsRepository', () => ({
-  ...jest.requireActual('../../../repositories/moodCheckInsRepository'),
-  getCheckIns: async () => [],
+jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual('react-native-safe-area-context'),
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
 jest.mock('../../../components/TabScreenScrollView', () => {
@@ -23,14 +16,24 @@ jest.mock('../../../components/TabScreenScrollView', () => {
 
 jest.mock('../../../components/TabPageHeader', () => ({ TabPageHeader: () => null }));
 
-const mockFetchAssignments = jest.fn();
-jest.mock('../../../repositories/assignmentsRepository', () => ({
-  fetchAssignments: () => mockFetchAssignments(),
+const mockFetchStudySessions = jest.fn();
+jest.mock('../../../repositories/studySessionsRepository', () => ({
+  fetchStudySessions: () => mockFetchStudySessions(),
 }));
 
-const mockGetTotalStudySeconds = jest.fn();
-jest.mock('../../../repositories/studySessionsRepository', () => ({
-  getTotalStudySeconds: (since?: Date) => mockGetTotalStudySeconds(since),
+const mockFetchCompletionDates = jest.fn();
+jest.mock('../../../repositories/assignmentsRepository', () => ({
+  fetchCompletionDates: () => mockFetchCompletionDates(),
+}));
+
+const mockFetchMoodCheckIns = jest.fn();
+jest.mock('../../../repositories/moodCheckInsRepository', () => ({
+  getCheckIns: () => mockFetchMoodCheckIns(),
+}));
+
+const mockFetchBreakSessions = jest.fn();
+jest.mock('../../../repositories/breakSessionsRepository', () => ({
+  getBreakSessions: () => mockFetchBreakSessions(),
 }));
 
 const mockLoadAnalyticsDisabled = jest.fn();
@@ -43,123 +46,172 @@ jest.mock('../../settings/services/analyticsPreferenceService', () => ({
 const OFF_MESSAGE =
   'Analytics are off. If you want to track your study time, mood trends, and break breakdowns, go to settings';
 
+const bio = { id: 'bio', code: 'BIO 200', name: 'Biology', color: 'sage' };
+const hist = { id: 'hist', code: 'HIST 110', name: 'History', color: 'coral' };
+
 beforeEach(() => {
   mockLoadAnalyticsDisabled.mockResolvedValue(false);
   mockFetchAnalyticsDisabled.mockResolvedValue(false);
   // Sunday, November 15, 2026; the week began Monday, November 9.
   jest.useFakeTimers({ now: new Date(2026, 10, 15, 18, 0) });
-  mockGetTotalStudySeconds.mockReset();
-  mockGetTotalStudySeconds.mockResolvedValue(0);
-  mockFetchAssignments.mockReset();
-  mockFetchAssignments.mockResolvedValue([]);
+  mockFetchStudySessions.mockReset().mockResolvedValue([
+    { startedAt: new Date(2026, 9, 20), focusedSeconds: 3600, course: hist },
+    { startedAt: new Date(2026, 10, 10), focusedSeconds: 3 * 3600 + 45 * 60, course: bio },
+    { startedAt: new Date(2026, 10, 12), focusedSeconds: 2 * 3600 + 10 * 60, course: hist },
+  ]);
+  mockFetchCompletionDates.mockReset().mockResolvedValue([
+    new Date(2026, 9, 21),
+    new Date(2026, 10, 11),
+  ]);
+  mockFetchBreakSessions.mockReset().mockResolvedValue([
+    { breakType: 'walk', startedAt: new Date(2026, 10, 2).toISOString(), durationSeconds: 60 * 60 },
+    { breakType: 'walk', startedAt: new Date(2026, 10, 10).toISOString(), durationSeconds: 15 * 60 },
+    { breakType: 'hydrate', startedAt: new Date(2026, 10, 11).toISOString(), durationSeconds: 5 * 60 },
+  ]);
+  mockFetchMoodCheckIns.mockReset().mockResolvedValue([
+    { day: new Date(2026, 10, 9), ratings: { stressed: 5, tired: 5, anxious: 5, focused: 1, motivated: 1 } },
+    { day: new Date(2026, 10, 11), ratings: { stressed: 2, focused: 4, motivated: 4 } },
+  ]);
 });
 
 afterEach(() => {
   jest.useRealTimers();
 });
 
-describe('AnalyticsScreen: time spent studying (#49, AC3)', () => {
-  it("shows this week's recorded study time, from Monday", async () => {
-    mockGetTotalStudySeconds.mockResolvedValue(12 * 3600 + 30 * 60);
-    await render(<AnalyticsScreen />);
+async function renderAnalytics() {
+  await render(
+    <NavigationContainer>
+      <AnalyticsStackNavigator />
+    </NavigationContainer>,
+  );
+}
 
-    expect(await screen.findByText('12h 30m')).toBeOnTheScreen();
-    expect(screen.getByText('Time spent studying this week')).toBeOnTheScreen();
-    expect(mockGetTotalStudySeconds).toHaveBeenCalledWith(new Date(2026, 10, 9));
+const WEEK_CARD =
+  'Assignments completed, 1, +1 from last week. Average Study Time, 50m, +50m from last week';
+
+describe('AnalyticsScreen (#29)', () => {
+  it("shows this week's numbers on one card, time by class and mood trends", async () => {
+    await renderAnalytics();
+
+    expect(await screen.findByRole('button', { name: WEEK_CARD })).toBeOnTheScreen();
+    expect(screen.getByText('Nov 9 – Nov 15')).toBeOnTheScreen();
+    expect(screen.getByLabelText('BIO 200, 3h 45m')).toBeOnTheScreen();
+    expect(screen.getByLabelText('HIST 110, 2h 10m')).toBeOnTheScreen();
+    expect(screen.getByRole('tab', { name: 'Week', selected: true })).toBeOnTheScreen();
+    expect(
+      await screen.findByLabelText(
+        'Mood Trends. Monday: 1 out of 10, Tuesday: no check-in, Wednesday: 8 out of 10, Thursday: no check-in, ' +
+          'Friday: no check-in, Saturday: no check-in, Sunday: no check-in',
+      ),
+    ).toBeOnTheScreen();
+    // The overview's chart is bare: no mood levels down the side.
+    expect(screen.queryByText('Fantastic')).toBeNull();
+    expect(screen.queryByText('Low')).toBeNull();
+    expect(mockFetchMoodCheckIns).toHaveBeenCalled();
   });
 
-  it('shows 0m with nothing recorded', async () => {
-    mockGetTotalStudySeconds.mockResolvedValue(0);
-    await render(<AnalyticsScreen />);
+  it('switches to Month and Total', async () => {
+    await renderAnalytics();
+    await screen.findByLabelText('BIO 200, 3h 45m');
 
-    expect(await screen.findByText('0m')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Month' }));
+    expect(screen.getByText('November 2026')).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', {
+        name: 'Assignments completed, 1, +1 from last month. Average Study Time, 23m, +23m from last month',
+      }),
+    ).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Total' }));
+    expect(screen.getByText('All time')).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', { name: 'Assignments completed, 2. Average Study Time, 15m' }),
+    ).toBeOnTheScreen();
+    expect(screen.getByLabelText('HIST 110, 3h 10m')).toBeOnTheScreen();
   });
 
-  it('shows a dash when the time cannot load', async () => {
+  it('opens Study time from the card on the same period, and goes back', async () => {
+    await renderAnalytics();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Month' }));
+
+    await fireEvent.press(await screen.findByRole('button', { name: /^Assignments completed, 1/ }));
+
+    expect(await screen.findByRole('header', { name: 'Study Time' })).toBeOnTheScreen();
+    expect(screen.getByRole('tab', { name: 'Month', selected: true })).toBeOnTheScreen();
+    expect(await screen.findByText('Weekly study time')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByText('November 2026')).toBeOnTheScreen();
+  });
+
+  it('shows the Break tracker on the Mood trends card, and opens Moods & Breaks', async () => {
+    await renderAnalytics();
+
+    const card = await screen.findByRole('button', {
+      name:
+        'Mood & Break Trends. Monday: 1 out of 10, Tuesday: no check-in, Wednesday: 8 out of 10, Thursday: no check-in, ' +
+        'Friday: no check-in, Saturday: no check-in, Sunday: no check-in. ' +
+        'Total break time, 20m, −67% from last week. Total breaks, 2',
+    });
+
+    await fireEvent.press(card);
+
+    expect(await screen.findByRole('header', { name: 'Moods & Breaks' })).toBeOnTheScreen();
+    expect(await screen.findByLabelText('Short Walk, 15m')).toBeOnTheScreen();
+  });
+
+  it('shows empty charts with nothing recorded', async () => {
+    mockFetchStudySessions.mockResolvedValue([]);
+    mockFetchMoodCheckIns.mockResolvedValue([]);
+    await renderAnalytics();
+
+    expect(await screen.findByText('Study time you record in a focus session shows up here.')).toBeOnTheScreen();
+    expect(screen.getByLabelText('0m total')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('Mood Trends. No check-ins yet')).toBeOnTheScreen();
+  });
+
+  it('shows a dash when study time cannot load', async () => {
     jest.spyOn(console, 'log').mockImplementation(() => {});
-    mockGetTotalStudySeconds.mockRejectedValue(new Error('offline'));
-    await render(<AnalyticsScreen />);
-
-    expect(await screen.findByLabelText('Time spent studying this week, not available')).toBeOnTheScreen();
-  });
-});
-
-describe('AnalyticsScreen: Analytics turned off in Settings', () => {
-  it('says Analytics are off instead of showing progress', async () => {
-    mockLoadAnalyticsDisabled.mockResolvedValue(true);
-    mockFetchAnalyticsDisabled.mockResolvedValue(true);
-    await render(<AnalyticsScreen />);
-
-    expect(await screen.findByText(OFF_MESSAGE)).toBeOnTheScreen();
-    expect(screen.queryByText('Time spent studying this week')).toBeNull();
-    expect(mockGetTotalStudySeconds).not.toHaveBeenCalled();
-  });
-
-  it('shows progress again once the profile says Analytics is back on', async () => {
-    mockLoadAnalyticsDisabled.mockResolvedValue(true);
-    mockFetchAnalyticsDisabled.mockResolvedValue(false);
-    mockGetTotalStudySeconds.mockResolvedValue(3600);
-    await render(<AnalyticsScreen />);
-
-    expect(await screen.findByText('1h')).toBeOnTheScreen();
-    expect(screen.queryByText(OFF_MESSAGE)).toBeNull();
-  });
-
-  it('hides progress once the profile says Analytics was turned off elsewhere', async () => {
-    mockFetchAnalyticsDisabled.mockResolvedValue(true);
-    mockGetTotalStudySeconds.mockResolvedValue(3600);
-    await render(<AnalyticsScreen />);
-
-    expect(await screen.findByText(OFF_MESSAGE)).toBeOnTheScreen();
-  });
-});
-
-describe('AnalyticsScreen: mood trends (#52)', () => {
-  it('shows the Mood trends card', async () => {
-    mockGetTotalStudySeconds.mockResolvedValue(0);
-    await render(<AnalyticsScreen />);
+    mockFetchStudySessions.mockRejectedValue(new Error('offline'));
+    await renderAnalytics();
 
     expect(
       await screen.findByRole('button', {
-        name: 'Mood trends. Mood trend: no check-ins this week.',
+        name: 'Assignments completed, 1, +1 from last week. Average Study Time, not available',
       }),
     ).toBeOnTheScreen();
   });
 });
 
-describe('AnalyticsScreen: assignments completed (#28)', () => {
-  const done = (day: number, dueDay: number) => ({
-    completed: true,
-    completedAt: new Date(2026, 10, day, 12),
-    dueAt: new Date(2026, 10, dueDay, 23, 59),
+describe('AnalyticsScreen: Analytics turned off in Settings', () => {
+  it('says Analytics are off instead of showing progress, and loads none of it', async () => {
+    mockLoadAnalyticsDisabled.mockResolvedValue(true);
+    mockFetchAnalyticsDisabled.mockResolvedValue(true);
+    await renderAnalytics();
+
+    expect(await screen.findByText(OFF_MESSAGE)).toBeOnTheScreen();
+    expect(screen.queryByRole('tab', { name: 'Week' })).toBeNull();
+    expect(screen.queryByRole('button', { name: WEEK_CARD })).toBeNull();
+    expect(mockFetchStudySessions).not.toHaveBeenCalled();
+    expect(mockFetchCompletionDates).not.toHaveBeenCalled();
+    expect(mockFetchMoodCheckIns).not.toHaveBeenCalled();
+    expect(mockFetchBreakSessions).not.toHaveBeenCalled();
   });
 
-  it('counts the assignments finished on time this week (AC 1)', async () => {
-    mockFetchAssignments.mockResolvedValue([
-      done(10, 11),
-      done(12, 12),
-      // Late: doesn't count.
-      done(14, 13),
-      // Last week: doesn't count.
-      done(6, 7),
-    ]);
-    await render(<AnalyticsScreen />);
+  it('shows progress again once the profile says Analytics is back on', async () => {
+    mockLoadAnalyticsDisabled.mockResolvedValue(true);
+    mockFetchAnalyticsDisabled.mockResolvedValue(false);
+    await renderAnalytics();
 
-    expect(await screen.findByLabelText('2 assignments completed this week')).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: WEEK_CARD })).toBeOnTheScreen();
+    expect(screen.queryByText(OFF_MESSAGE)).toBeNull();
   });
 
-  it('says "assignment" for one', async () => {
-    mockFetchAssignments.mockResolvedValue([done(10, 11)]);
-    await render(<AnalyticsScreen />);
+  it('hides progress once the profile says Analytics was turned off elsewhere', async () => {
+    mockFetchAnalyticsDisabled.mockResolvedValue(true);
+    await renderAnalytics();
 
-    expect(await screen.findByText('Assignment completed this week', { includeHiddenElements: true })).toBeTruthy();
-  });
-
-  it('shows a dash when assignments cannot load', async () => {
-    jest.spyOn(console, 'log').mockImplementation(() => {});
-    mockFetchAssignments.mockRejectedValue(new Error('offline'));
-    await render(<AnalyticsScreen />);
-
-    expect(await screen.findByLabelText('Assignments completed this week, not available')).toBeOnTheScreen();
+    expect(await screen.findByText(OFF_MESSAGE)).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: WEEK_CARD })).toBeNull();
   });
 });

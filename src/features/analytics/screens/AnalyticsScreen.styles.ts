@@ -9,6 +9,19 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingBottom: 36,
   },
+  periodToggle: {
+    marginTop: 25,
+  },
+  periodLabel: {
+    marginTop: 14,
+    marginBottom: 10,
+    fontFamily: fonts.body.regular,
+    fontSize: 13,
+    color: colors.mutedGrayGreen,
+  },
+  cards: {
+    gap: 24,
+  },
   // Shown in place of the charts while Analytics is off in Settings.
   offMessage: {
     marginTop: 18,
@@ -17,10 +30,5 @@ export const styles = StyleSheet.create({
     lineHeight: 22,
     color: colors.deepOlive,
     textAlign: 'center',
-  },
-  // Assignments completed and study time, side by side like the Figma.
-  statRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
   },
 });

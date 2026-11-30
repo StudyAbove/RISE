@@ -1414,3 +1414,6 @@ jest.mock('../../appTour/AppTourController', () => ({
   AppTourController: () => null,
   requestAppTourReplay: jest.fn(),
 }));
+jest.mock('../../../hooks/usePendingBreakSync', () => ({
+  usePendingBreakSync: jest.fn(),
+}));
