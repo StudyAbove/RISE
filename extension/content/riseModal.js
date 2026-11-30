@@ -179,6 +179,14 @@ const RiseModal = (() => {
           </label>` : ''}
           <section class="review-section">
             <div class="review-section-heading"><h3>Class times</h3><button class="small-button" type="button" data-action="add-class-time">Add time</button></div>
+            <div class="review-grid">
+              <label class="review-field">First day of class
+                <input name="firstClassDate" type="date">
+              </label>
+              <label class="review-field">Last day of class (not finals)
+                <input name="lastClassDate" type="date">
+              </label>
+            </div>
             <div class="review-rows" data-slot="class-times"></div>
           </section>
           <label class="review-field">Late-work policy
@@ -516,8 +524,8 @@ const RiseModal = (() => {
         await sendToRise({
           type: 'startSyllabusSourceFlow',
           mode,
-          courses: courses.map(({ courseId, canvasCourseId, code, term, name }) => ({
-            courseId, canvasCourseId, code, term, name,
+          courses: courses.map(({ courseId, canvasCourseId, code, term, termStartDate, termEndDate, name }) => ({
+            courseId, canvasCourseId, code, term, termStartDate, termEndDate, name,
           })),
         });
         await chrome.storage.local.set({ syllabusEntryPreference: mode });
@@ -682,6 +690,11 @@ const RiseModal = (() => {
         form.elements.classLocation.value = data.class_location ?? '';
       }
 
+      // Canvas's term dates fill in when the syllabus doesn't give the weeks.
+      const datesFromSyllabus = Boolean(data.first_class_date || data.last_class_date);
+      form.elements.firstClassDate.value = (datesFromSyllabus ? data.first_class_date : review.termStartDate) ?? '';
+      form.elements.lastClassDate.value = (datesFromSyllabus ? data.last_class_date : review.termEndDate) ?? '';
+
       const classTimes = overlay.querySelector('[data-slot="class-times"]');
       (data.class_meetings ?? []).forEach((item) => appendClassTime(classTimes, item));
 
@@ -741,6 +754,8 @@ const RiseModal = (() => {
           late_work: optionalText(form.elements.lateWork.value),
           class_location: manual ? optionalText(form.elements.classLocation.value) : null,
           grading_method: form.elements.gradingMethod.value,
+          first_class_date: form.elements.firstClassDate.value || null,
+          last_class_date: form.elements.lastClassDate.value || null,
           class_meetings: valueByRow('class-times', (row) => ({
             day_of_week: row.querySelector('[name="dayOfWeek"]').value === '' ? null : Number(row.querySelector('[name="dayOfWeek"]').value),
             start_time: optionalText(row.querySelector('[name="start"]').value),
@@ -769,6 +784,9 @@ const RiseModal = (() => {
         };
 
         try {
+          if (confirmed.first_class_date && confirmed.last_class_date && confirmed.last_class_date < confirmed.first_class_date) {
+            throw new Error('The last day of class must be on or after the first day.');
+          }
           if (confirmed.class_meetings.some((item) => item.day_of_week == null || !item.start_time || !item.end_time)) {
             throw new Error('For each class time, add a day, start time, and end time.');
           }

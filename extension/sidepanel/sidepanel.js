@@ -272,6 +272,17 @@ function renderReview(flow, course, review) {
   appendEvidence(classLocation.closest('label'), evidence.class_location);
   const classTimesSection = el('section', { class: 'group' });
   classTimesSection.append(el('h2', {}, 'Class times'));
+  // The weeks the class runs, so its weekly times become real dates. Canvas's
+  // term dates fill in when the syllabus doesn't say.
+  const fromSyllabus = Boolean(info.first_class_date || info.last_class_date);
+  const firstClassDate = field(classTimesSection, 'First day of class', 'first_class_date',
+    fromSyllabus ? info.first_class_date : course.termStartDate, 'date');
+  const lastClassDate = field(classTimesSection, 'Last day of class (not finals)', 'last_class_date',
+    fromSyllabus ? info.last_class_date : course.termEndDate, 'date');
+  if (fromSyllabus) appendEvidence(lastClassDate.closest('label'), evidence.class_dates);
+  else if (firstClassDate.value || lastClassDate.value) {
+    lastClassDate.closest('label').after(el('p', { class: 'field-note' }, 'From the Canvas term dates. Change them if your class starts or ends on different days.'));
+  }
   const classTimeRows = el('div');
   (info.class_meetings ?? []).forEach((item, index) => addClassTimeRow(classTimeRows, item, evidence.class_meetings?.[index]));
   classTimesSection.append(classTimeRows);
@@ -336,7 +347,11 @@ function renderReview(flow, course, review) {
           total_count: row.querySelector('[name="total_count"]').value === '' ? null : Number(row.querySelector('[name="total_count"]').value),
         }))
         : [];
+      const firstDate = form.elements.first_class_date.value || null;
+      const lastDate = form.elements.last_class_date.value || null;
       const syllabusInfo = {
+        first_class_date: firstDate,
+        last_class_date: lastDate,
         professor_name: form.elements.professor_name.value.trim() || null,
         professor_email: form.elements.professor_email.value.trim() || null,
         late_work: form.elements.late_work.value.trim() || null,
@@ -346,6 +361,9 @@ function renderReview(flow, course, review) {
         office_hours: officeHours,
         topics: gradingTopics,
       };
+      if (firstDate && lastDate && lastDate < firstDate) {
+        throw new Error('The last day of class must be on or after the first day.');
+      }
       if (classMeetings.some((item) => item.day_of_week == null || !item.start_time || !item.end_time)) {
         throw new Error('Each class time needs a day, start time, and end time.');
       }

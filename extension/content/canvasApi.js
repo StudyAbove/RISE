@@ -403,7 +403,21 @@ const RiseCanvasApi = (() => {
         term: course.term?.name || null,
         courseRole: courseRole(course),
         isCurrentTerm: isCurrentTerm(course.term),
+        // A fallback for the first and last day of class when the syllabus
+        // doesn't say: the class's own dates if set, otherwise its term's.
+        termStartDate: localDate(course.start_at || course.term?.start_at),
+        termEndDate: localDate(course.end_at || course.term?.end_at),
       }));
+  }
+
+  /** A Canvas timestamp as the student's local YYYY-MM-DD, or null. */
+  function localDate(value) {
+    if (!value) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return null;
+    const pad = (number) => String(number).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   }
 
   /** Everything Rise syncs, in the shape the canvas-extension function expects. */

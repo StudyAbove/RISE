@@ -95,6 +95,12 @@ export type SavedSyllabusReview = {
   topics: { title: string; percentage: number; total_count: number | null }[];
   /** Left out when an older extension doesn't send it, so saved times are kept. */
   class_meetings?: ClassMeeting[];
+} & Partial<ClassDates>;
+
+/** The weeks a class runs. Null when the student doesn't know. */
+export type ClassDates = {
+  first_class_date: string | null;
+  last_class_date: string | null;
 };
 
 export type ClassMeeting = {
@@ -181,6 +187,38 @@ export function readClassMeetings(raw: unknown): ClassMeeting[] | undefined {
       location: readText(item.location, 500),
     };
   });
+}
+
+function readCalendarDate(value: unknown, field: string): string | null {
+  if (value === null || value === undefined || value === '') return null;
+
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const date = new Date(`${value}T00:00:00Z`);
+    // Rejects impossible dates like 2026-02-30, which Date rolls forward.
+    if (!Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value) {
+      return value;
+    }
+  }
+
+  throw new InvalidPayloadError(`${field} must be a date.`);
+}
+
+/**
+ * The first and last day of class. Returns undefined when neither is in
+ * `info`, so the database keeps what it has (older extensions).
+ */
+export function readClassDates(info: Record<string, unknown>): ClassDates | undefined {
+  if (!('first_class_date' in info) && !('last_class_date' in info)) return undefined;
+
+  const first = readCalendarDate(info.first_class_date, 'First day of class');
+  const last = readCalendarDate(info.last_class_date, 'Last day of class');
+
+  // YYYY-MM-DD strings compare correctly as text.
+  if (first && last && last < first) {
+    throw new InvalidPayloadError('The last day of class must be on or after the first day.');
+  }
+
+  return { first_class_date: first, last_class_date: last };
 }
 
 export function parseSyllabusReview(body: unknown): SavedSyllabusReview {
@@ -272,6 +310,7 @@ export function parseSyllabusReview(body: unknown): SavedSyllabusReview {
     ...(review.class_meetings === undefined
       ? {}
       : { class_meetings: readClassMeetings(review.class_meetings) }),
+    ...readClassDates(review),
   };
 }
 

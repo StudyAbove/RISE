@@ -22,6 +22,7 @@ import {
   isPairingCode,
   parseCourseChoices,
   parseSyllabusReview,
+  readClassDates,
   readClassMeetings,
   parseSyncPayload,
   pickColorsForNewCourses,
@@ -644,6 +645,9 @@ async function saveSyllabusReview(
       topics: review.topics,
       // Left out for older extensions, so saved meeting times are kept.
       ...(review.class_meetings ? { class_meetings: review.class_meetings } : {}),
+      ...(review.first_class_date !== undefined
+        ? { first_class_date: review.first_class_date, last_class_date: review.last_class_date ?? null }
+        : {}),
     },
   });
 
@@ -819,6 +823,7 @@ async function saveManualSyllabus(supabase: SupabaseClient, userId: string, body
   }
   // An invalid entry is turned into a 400 by the request handler.
   const classMeetings = readClassMeetings(info.class_meetings);
+  const classDates = readClassDates(info);
   const { data: syllabusId, error } = await supabase.rpc('save_manual_syllabus_by_course_id', {
     p_user_id: userId,
     p_course_id: courseId,
@@ -831,6 +836,7 @@ async function saveManualSyllabus(supabase: SupabaseClient, userId: string, body
       office_hours: officeHours,
       topics,
       ...(classMeetings ? { class_meetings: classMeetings } : {}),
+      ...classDates,
     },
   });
   if (error) throw error;

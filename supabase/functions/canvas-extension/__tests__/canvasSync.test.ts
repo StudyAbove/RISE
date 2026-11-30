@@ -8,6 +8,7 @@ import {
   parseSyncPayload,
   pickColorsForNewCourses,
   parseSyllabusReview,
+  readClassDates,
   readClassMeetings,
 } from '../canvasSync';
 import { COURSE_COLOR_KEYS as APP_COURSE_COLOR_KEYS } from '../../../../src/theme/courseColors';
@@ -277,5 +278,58 @@ describe('parseSyllabusReview class times', () => {
 
   it('leaves class times out for an older extension that does not send them', () => {
     expect(parseSyllabusReview({ review })).not.toHaveProperty('class_meetings');
+  });
+});
+
+describe('readClassDates', () => {
+  it('reads the first and last day of class', () => {
+    expect(readClassDates({ first_class_date: '2026-08-24', last_class_date: '2026-12-11' })).toEqual({
+      first_class_date: '2026-08-24',
+      last_class_date: '2026-12-11',
+    });
+  });
+
+  it('allows either date to be unknown', () => {
+    expect(readClassDates({ first_class_date: '2026-08-24', last_class_date: null })).toEqual({
+      first_class_date: '2026-08-24',
+      last_class_date: null,
+    });
+    expect(readClassDates({ last_class_date: '' })).toEqual({ first_class_date: null, last_class_date: null });
+  });
+
+  it('is undefined when neither date is sent, so saved dates are kept', () => {
+    expect(readClassDates({ class_location: 'Room 101' })).toBeUndefined();
+  });
+
+  it('rejects dates that are malformed, impossible, or out of order', () => {
+    expect(() => readClassDates({ first_class_date: '08/24/2026' })).toThrow(InvalidPayloadError);
+    expect(() => readClassDates({ first_class_date: '2026-02-30' })).toThrow('must be a date');
+    expect(() => readClassDates({ last_class_date: 20261211 })).toThrow(InvalidPayloadError);
+    expect(() =>
+      readClassDates({ first_class_date: '2026-12-11', last_class_date: '2026-08-24' }),
+    ).toThrow('on or after the first day');
+  });
+});
+
+describe('parseSyllabusReview class dates', () => {
+  const review = {
+    confirmed: true,
+    course_id: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
+    grading_method: 'points',
+    office_hours: [],
+    topics: [],
+  };
+
+  it('includes the class dates when the extension sends them', () => {
+    expect(
+      parseSyllabusReview({ review: { ...review, first_class_date: '2026-08-24', last_class_date: '2026-12-11' } }),
+    ).toMatchObject({ first_class_date: '2026-08-24', last_class_date: '2026-12-11' });
+  });
+
+  it('leaves them out for an older extension that does not send them', () => {
+    const parsed = parseSyllabusReview({ review });
+
+    expect(parsed).not.toHaveProperty('first_class_date');
+    expect(parsed).not.toHaveProperty('last_class_date');
   });
 });

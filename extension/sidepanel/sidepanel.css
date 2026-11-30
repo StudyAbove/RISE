@@ -27,6 +27,7 @@ label.check-field { display: flex; align-items: center; gap: 10px; }
 input[type="checkbox"] { flex: 0 0 auto; width: 24px; height: 24px; margin: 0; padding: 0; accent-color: #78927b; }
 textarea { min-height: 150px; resize: vertical; }
 .source-evidence { display: block; width: 100%; margin: 7px 0 2px; padding: 7px 9px; border: 1px solid #e3d592; background: #fff8d8; color: #38453a; text-align: left; font-size: 14px; font-weight: 400; }
+.field-note { margin: 6px 0 0; font-size: 15px; }
 .source-evidence mark { background: #f8e37b; color: inherit; }
 .source-evidence:hover { border-color: #b9a449; }
 .source-list { display: flex; flex-direction: column; gap: 10px; margin: 18px 0; }

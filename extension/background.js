@@ -289,6 +289,8 @@ const messageHandlers = {
       return {
         ...course,
         courseRole: metadata?.courseRole ?? 'other',
+        termStartDate: metadata?.termStartDate ?? null,
+        termEndDate: metadata?.termEndDate ?? null,
         isCurrentTerm,
         syncEnabled: isCurrentTerm && course.syncEnabled,
       };
@@ -328,6 +330,8 @@ const messageHandlers = {
         canvasCourseId: String(course.canvasCourseId ?? ''),
         code: course.code ?? '',
         term: course.term ?? '',
+        termStartDate: course.termStartDate ?? null,
+        termEndDate: course.termEndDate ?? null,
         name: course.name ?? course.code ?? 'Class',
       })),
       index: 0,
@@ -491,6 +495,8 @@ const messageHandlers = {
         courseId: course.courseId,
         courseCode: course.code,
         courseTerm: course.term,
+        termStartDate: course.termStartDate ?? null,
+        termEndDate: course.termEndDate ?? null,
         courseName: course.name,
         aiPull: true,
       };
