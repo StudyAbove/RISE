@@ -12,9 +12,10 @@ import { getImpactCandidates, shouldRankWithAi } from '../utils/mostImpactful';
  * Null while loading, when there's nothing due soon, or if the
  * ranking fails.
  *
- * With 3 or more, Claude ranks them from each class's syllabus (the backend
- * reuses its saved list until something changes). With 1 or 2 there's no
- * need: the first by priority (overdue, then soonest due) is used.
+ * With 2 or more, the backend ranks them by how much of the grade is still
+ * recoverable by doing each now: its share of the class grade from the
+ * syllabus, after the late-work penalty if it's overdue. With just 1, it's
+ * that one.
  */
 export function useMostImpactfulAssignment(
   assignments: Assignment[],

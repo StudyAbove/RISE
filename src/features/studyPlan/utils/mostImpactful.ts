@@ -3,8 +3,12 @@ import { sortByPriority } from '../../assignments/utils/assignmentPriority';
 import { isAssignmentDueSoon } from './dueSoon';
 
 // Keep in sync with supabase/functions/rank-assignment-impact/impactRequest.ts.
-/** Claude picks the most impactful assignment only when there are more than 2. */
-export const MIN_AI_RANKING_ASSIGNMENTS = 3;
+/**
+ * The backend ranks from 2 assignments: even then, the one due first may not
+ * be the one that protects the most grade (for example, overdue work that
+ * can't earn credit any more).
+ */
+export const MIN_AI_RANKING_ASSIGNMENTS = 2;
 export const MAX_AI_RANKING_ASSIGNMENTS = 25;
 
 /**

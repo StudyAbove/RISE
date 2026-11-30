@@ -8,8 +8,11 @@
 /** Most assignments ranked in one request. The app sends the soonest due. */
 export const MAX_ASSIGNMENTS = 25;
 
-/** Fewest assignments worth asking Claude about (the Study page asks for 3+). */
-export const MIN_ASSIGNMENTS = 3;
+/**
+ * Fewest assignments to rank (the Study page asks from 2). With 2, which one
+ * protects more of the grade can differ from which is due first.
+ */
+export const MIN_ASSIGNMENTS = 2;
 
 // Other work in the class, so Claude can tell how many share a category.
 const MAX_CLASS_ASSIGNMENTS = 80;

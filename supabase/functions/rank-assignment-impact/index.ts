@@ -1,14 +1,17 @@
 // Ranks the student's due-soon assignments from most to least impactful on
 // their grades, for the Study page.
 //
-// POST { assignmentIds: string[] }  (3 to 25, soonest due first)
+// POST { assignmentIds: string[] }  (2 to 25, soonest due first)
 // → { mostImpactfulId, reason, saved, assignments: [{ id, gradingCategory,
 //     percentOfGrade, lateAdjustedPercent }] }  (most impactful first)
 //
-// Reads each class's syllabus (grading categories and their weights, and the
-// late-work policy) and asks Claude how much of the class grade each
-// assignment is likely worth, and to rank them. Current grades aren't in
-// RISE yet, so they aren't considered.
+// Ranks by how much of the class grade the student can still recover by doing
+// each assignment now: its share of the grade, after the syllabus's late-work
+// penalty if it's overdue (see gradeImpact.ts). Claude estimates each
+// assignment's share from the syllabus (grading categories, weights and
+// instructions); the late policy and the order are applied in code. If Claude
+// can't be reached, the shares are estimated in code too, so there's always a
+// ranking. Current grades aren't in RISE yet, so they aren't considered.
 //
 // The ranked list is saved in assignment_impact_rankings with a fingerprint
 // per assignment. When the student finishes some, the rest of the saved list
@@ -16,7 +19,8 @@
 // again only when an assignment is new or changed, its class's syllabus or
 // assignments change, the day changes, or the model changes.
 //
-// Needs the ANTHROPIC_API_KEY secret:
+// Uses the ANTHROPIC_API_KEY secret when it's set (without it, every ranking
+// is estimated in code):
 //   npx supabase secrets set ANTHROPIC_API_KEY=...
 
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0';
@@ -35,6 +39,7 @@ import {
   type AssignmentToRank,
   type ClassSyllabus,
 } from './impactRequest.ts';
+import { rankByGradeImpact } from './gradeImpact.ts';
 
 // Matches the app's other AI functions. A backend environment variable can
 // override it if the team changes models.
@@ -144,7 +149,7 @@ Deno.serve(async (req) => {
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
 
-  if (!apiKey || !serviceRoleKey) {
+  if (!serviceRoleKey) {
     return jsonResponse({ error: 'Ranking is not set up yet.', code: 'ai_unavailable' }, 503);
   }
 
@@ -264,15 +269,35 @@ Deno.serve(async (req) => {
 
     if (savedError) throw savedError;
 
+    // A saved list keeps Claude's estimates; the late policy and order are
+    // applied again, the same way as for a fresh answer.
     const saved = savedRow && reuseSavedRanking(savedRow, contextFingerprint, itemFingerprints);
-    if (saved) return jsonResponse({ ...saved, saved: true });
+    if (saved) {
+      return jsonResponse({ ...rankByGradeImpact(assignments, syllabi, now, saved), saved: true });
+    }
 
-    const prompt = buildImpactPrompt(assignments, syllabi, now);
-    const answer = await askClaude(new Anthropic({ apiKey }), prompt);
-    const ranking = readImpactRanking(answer, assignments.map((a) => a.id));
+    let claudeRanking = null;
+    if (apiKey) {
+      try {
+        const prompt = buildImpactPrompt(assignments, syllabi, now);
+        const answer = await askClaude(new Anthropic({ apiKey }), prompt);
+        claudeRanking = readImpactRanking(answer, assignments.map((a) => a.id));
+        if (!claudeRanking) console.error('rank-assignment-impact: Claude returned no usable ranking');
+      } catch (claudeError) {
+        console.error('rank-assignment-impact: Claude unavailable, estimating in code:', claudeError);
+      }
+    }
+
+    const ranking = rankByGradeImpact(assignments, syllabi, now, claudeRanking ?? undefined);
 
     if (!ranking) {
-      throw new Error('Claude returned no usable ranking');
+      throw new Error('No assignments to rank');
+    }
+
+    // Only Claude's estimates are saved. Without them, the next visit tries
+    // Claude again (an estimate in code costs nothing to redo).
+    if (!claudeRanking) {
+      return jsonResponse({ ...ranking, saved: false });
     }
 
     // This client is backend-only. Never send its key to the mobile app.

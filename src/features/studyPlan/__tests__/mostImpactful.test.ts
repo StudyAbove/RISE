@@ -52,10 +52,11 @@ describe('getImpactCandidates', () => {
 });
 
 describe('shouldRankWithAi', () => {
-  it('asks Claude only when there are more than 2 assignments', () => {
+  it('asks the backend to rank from 2 assignments', () => {
     const due = (id: string) => assignment(id, { dueAt: new Date(2026, 10, 10) });
 
-    expect(shouldRankWithAi([due('a'), due('b')])).toBe(false);
+    expect(shouldRankWithAi([due('a')])).toBe(false);
+    expect(shouldRankWithAi([due('a'), due('b')])).toBe(true);
     expect(shouldRankWithAi([due('a'), due('b'), due('c')])).toBe(true);
   });
 });

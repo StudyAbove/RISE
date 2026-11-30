@@ -204,10 +204,28 @@ describe('StudyScreen', () => {
       expect(mockRequestImpactRanking).toHaveBeenCalledWith(['hw', 'exam', 'lab']);
     });
 
-    it("uses the first by priority without asking Claude when only 2 are due soon", async () => {
+    it('ranks 2 due-soon assignments by grade, not just by which is due first', async () => {
       mockFetchAssignments.mockResolvedValue([
         assignment({ id: 'later', title: 'Essay', dueAt: new Date(2026, 10, 12) }),
         assignment({ id: 'soon', title: 'Problem Set', dueAt: new Date(2026, 10, 10) }),
+      ]);
+      mockRequestImpactRanking.mockResolvedValue({
+        mostImpactfulId: 'later',
+        reason: 'Essay is worth about 10% of your PSY 100 grade.',
+        assignments: [],
+      });
+
+      await render(<StudyScreen />);
+
+      expect(
+        await screen.findByLabelText(/^Most important for your grades\. Essay\./),
+      ).toBeTruthy();
+      expect(mockRequestImpactRanking).toHaveBeenCalledWith(['soon', 'later']);
+    });
+
+    it('marks the only due-soon assignment without asking the backend', async () => {
+      mockFetchAssignments.mockResolvedValue([
+        assignment({ id: 'only', title: 'Problem Set', dueAt: new Date(2026, 10, 10) }),
       ]);
 
       await render(<StudyScreen />);
