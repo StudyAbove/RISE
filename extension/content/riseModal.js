@@ -250,6 +250,15 @@ const RiseModal = (() => {
     host.style.cssText = 'position: fixed; z-index: 2147483647; inset: auto;';
     shadow = host.attachShadow({ mode: 'open' });
 
+    // Keystrokes typed in our pop-ups must not reach Canvas. From outside the
+    // shadow root they look like they came from this <div>, not a text field,
+    // so Canvas's keyboard shortcuts act on them and swallow letters like "n".
+    // The Escape handler still runs: it listens on document in the capture
+    // phase, before the event gets here.
+    for (const type of ['keydown', 'keypress', 'keyup']) {
+      host.addEventListener(type, (event) => event.stopPropagation());
+    }
+
     const stylesheet = document.createElement('link');
     stylesheet.rel = 'stylesheet';
     stylesheet.href = asset('content/riseModal.css');
