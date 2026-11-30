@@ -100,10 +100,13 @@ h1 {
   font-size: 15px;
 }
 
-/* The scenery is placed against the hero itself so the hills sit on its bottom edge. */
-.hero__art { height: 300px; }
-.hero__sun { position: absolute; top: 90px; right: 16%; width: 150px; }
-.hero__hills { position: absolute; right: 0; bottom: 0; width: 52%; }
+.hero__art {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 20px;
+  box-shadow: 0 20px 44px rgba(44, 44, 36, 0.16), 0 0 0 1px rgba(44, 44, 36, 0.05);
+}
 
 /* ---------- Notice ---------- */
 .notice p {
@@ -224,8 +227,9 @@ details p { margin: 0 4px 18px; color: var(--muted); }
 
 /* ---------- Small screens ---------- */
 @media (max-width: 760px) {
-  .hero__inner { grid-template-columns: 1fr; padding: 48px 0 56px; }
-  .hero__art { display: none; }
+  /* Like the app's login screen: the artwork sits above the text. */
+  .hero__inner { grid-template-columns: 1fr; gap: 28px; padding: 24px 0 56px; }
+  .hero__art { order: -1; border-radius: 16px; }
   .step { grid-template-columns: 1fr; gap: 20px; }
   .step__art { padding-left: 56px; justify-content: flex-start; }
   .mock__actions { flex-wrap: wrap; }

@@ -33,8 +33,6 @@ const EXCLUDE = new Set(['config.js', 'config.example.js', 'sidepanel/image.png'
 const SITE_ASSETS = [
   'images/rise-logo.png',
   'images/icon-32.png',
-  'images/welcome-sun.svg',
-  'images/welcome-hills.svg',
   'fonts/Inter-Regular.ttf',
   'fonts/Inter-SemiBold.ttf',
   'fonts/Inter-Bold.ttf',
