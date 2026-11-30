@@ -1133,6 +1133,12 @@ const AttachmentSchema = z.object({ instructions: z.string() });
 async function listAssignmentsNeedingFiles(supabase: SupabaseClient, userId: string, body: unknown) {
   const linked = parseAssignmentFiles(body).filter((assignment) => assignment.fileIds.length > 0);
 
+  // With AI off in Settings, nothing is downloaded or sent to Claude. Files
+  // stay unread, so they're read once the student turns AI back on.
+  if (await isAiDisabled(supabase, userId)) {
+    return jsonResponse({ assignments: [] });
+  }
+
   if (linked.length === 0) {
     return jsonResponse({ assignments: [] });
   }
@@ -1218,6 +1224,10 @@ async function toClaudeContent(file: File): Promise<Anthropic.ContentBlockParam 
  *   file:<id>       a file, or a file linked inside page <id>
  */
 async function readAssignmentFiles(supabase: SupabaseClient, userId: string, form: FormData) {
+  // Nothing is sent to Claude, or marked as read, while AI is off in Settings.
+  const aiOff = await checkAiEnabled(supabase, userId);
+  if (aiOff) return aiOff;
+
   const canvasAssignmentId = String(form.get('canvasAssignmentId') ?? '');
   let linked: string[];
   let skipped: string[];
