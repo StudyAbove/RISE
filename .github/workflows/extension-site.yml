@@ -1,0 +1,57 @@
+# Builds the Canvas extension zip and its download page, and publishes them to
+# GitHub Pages (https://studyabove.github.io/RISE/). Runs when the extension or
+# the page changes on main, or by hand from the Actions tab.
+name: Extension download site
+
+on:
+  push:
+    # 81-control-canvas-integration deploys too, so the page is live before
+    # that branch merges. Remove it from this list once it's merged.
+    branches: [main, 81-control-canvas-integration]
+    paths:
+      - 'extension/**'
+      - 'extension-site/**'
+      - 'scripts/package-extension.mjs'
+      - '.github/workflows/extension-site.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: extension-site
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The Supabase project URL isn't a secret (the app ships it too). Set the
+      # RISE_SUPABASE_URL repository variable to point at a different project.
+      - name: Package extension and page
+        env:
+          RISE_SUPABASE_URL: ${{ vars.RISE_SUPABASE_URL || 'https://imsydzsbicbnfzbuscbe.supabase.co' }}
+          RISE_CANVAS_URL: ${{ vars.RISE_CANVAS_URL || 'https://csulb.instructure.com' }}
+        run: node scripts/package-extension.mjs dist/extension-site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/extension-site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

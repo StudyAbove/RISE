@@ -1,6 +1,6 @@
 /**
- * Where students get the RISE Canvas extension. Points to the extension's
- * folder on GitHub until it's published on the Chrome Web Store.
+ * Where students get the RISE Canvas extension: the download page published
+ * from extension-site/ by .github/workflows/extension-site.yml. Switch this to
+ * the Chrome Web Store listing once it's approved.
  */
-export const CANVAS_EXTENSION_URL =
-  'https://github.com/StudyAbove/RISE/tree/main/extension';
+export const CANVAS_EXTENSION_URL = 'https://studyabove.github.io/RISE/';
