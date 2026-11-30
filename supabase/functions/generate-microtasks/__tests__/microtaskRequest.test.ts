@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import {
   buildMicrotaskPrompt,
+  buildTitleOnlyPlan,
   InvalidMicrotaskPlanError,
   readMicrotaskPlan,
 } from '../microtaskRequest';
@@ -244,5 +245,42 @@ describe('readMicrotaskPlan', () => {
 
     expect(() => readMicrotaskPlan({ status: 'ready', tasks }, 120))
       .toThrow('Each task must take between 1 and 90 whole minutes.');
+  });
+});
+
+describe('buildTitleOnlyPlan (#198)', () => {
+  const assignment = {
+    title: 'Chapter 4 Worksheet',
+    description: null,
+    courseName: 'Statistics',
+    courseCode: 'STAT 108',
+    estimatedMinutes: 120,
+  };
+
+  it('makes one task for the whole estimate when there is no description', () => {
+    expect(buildTitleOnlyPlan({ ...assignment, estimatedMinutes: 60 })).toEqual({
+      status: 'ready',
+      tasks: [{ title: 'Complete Chapter 4 Worksheet', minutes: 60 }],
+    });
+    expect(buildTitleOnlyPlan({ ...assignment, description: '   ' })).not.toBeNull();
+  });
+
+  it('splits estimates over 90 minutes into parts that each fit', () => {
+    expect(buildTitleOnlyPlan({ ...assignment, estimatedMinutes: 185 })?.tasks).toEqual([
+      { title: 'Complete Chapter 4 Worksheet (part 1 of 3)', minutes: 62 },
+      { title: 'Complete Chapter 4 Worksheet (part 2 of 3)', minutes: 62 },
+      { title: 'Complete Chapter 4 Worksheet (part 3 of 3)', minutes: 61 },
+    ]);
+  });
+
+  it('is accepted by the same checks as an AI plan', () => {
+    for (const estimatedMinutes of [60, 90, 91, 180, 1080]) {
+      const plan = buildTitleOnlyPlan({ ...assignment, estimatedMinutes });
+      expect(readMicrotaskPlan(plan, estimatedMinutes)).toEqual(plan);
+    }
+  });
+
+  it('leaves assignments with a description to the AI', () => {
+    expect(buildTitleOnlyPlan({ ...assignment, description: 'Do problems 1-10.' })).toBeNull();
   });
 });

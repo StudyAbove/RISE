@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  LayoutAnimation,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -15,12 +17,14 @@ import { useCurrentDate } from '../../../hooks/useCurrentDate';
 import { supabase } from '../../../lib/supabase';
 import {
   fetchAssignments,
+  setAssignmentCompleted,
   type Assignment,
 } from '../../../repositories/assignmentsRepository';
 import { colors } from '../../../theme/colors';
 import { textStyles } from '../../../theme/typography';
 import { AssignmentCard } from '../components/AssignmentCard';
 import { SectionHeader } from '../components/SectionHeader';
+import { SwipeAction } from '../components/SwipeAction';
 import { getAssignmentListSections } from '../utils/assignmentListSections';
 
 type LoadStatus = 'loading' | 'ready' | 'signedOut' | 'error';
@@ -104,6 +108,49 @@ export function AssignmentsScreen() {
 
   const refreshAssignments = () => {
     setReloadCount((count) => count + 1);
+  };
+
+  // Swiping marks work done when it was turned in outside Canvas, e.g. in
+  // person, or undoes an accidental swipe from Past (#199). The card only
+  // moves once the database has saved it.
+  const saveCompleted = async (assignmentId: string, completed: boolean) => {
+    try {
+      await setAssignmentCompleted(assignmentId, completed);
+    } catch (error) {
+      Alert.alert(
+        completed ? 'Couldn’t mark it done' : 'Couldn’t undo it',
+        'Please check your connection and try again.',
+      );
+      throw error;
+    }
+
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setAssignments((current) =>
+      current.map((assignment) =>
+        assignment.id === assignmentId
+          ? { ...assignment, completed, completedAt: completed ? new Date() : null }
+          : assignment,
+      ),
+    );
+  };
+
+  // Unfinished cards swipe right to mark done; done cards swipe left to undo.
+  const renderSwipeableCard = (assignment: Assignment) => {
+    const markDone = !assignment.completed;
+    const save = () => saveCompleted(assignment.id, markDone);
+
+    return (
+      <SwipeAction key={assignment.id} action={markDone ? 'done' : 'undo'} onAction={save}>
+        <AssignmentCard
+          assignment={assignment}
+          today={date}
+          completionAction={{
+            label: markDone ? 'Mark done' : 'Mark not done',
+            onPress: () => void save().catch(() => {}),
+          }}
+        />
+      </SwipeAction>
+    );
   };
 
   const pullToRefresh = () => {
@@ -196,13 +243,7 @@ export function AssignmentsScreen() {
           )}
 
         {status === 'ready' &&
-          currentAssignments.map((assignment) => (
-            <AssignmentCard
-              key={assignment.id}
-              assignment={assignment}
-              today={date}
-            />
-          ))}
+          currentAssignments.map(renderSwipeableCard)}
 
         {status === 'ready' && pastAssignments.length > 0 && (
           <View style={styles.pastHeader}>
@@ -223,13 +264,7 @@ export function AssignmentsScreen() {
 
         {status === 'ready' &&
           showPast &&
-          pastAssignments.map((assignment) => (
-            <AssignmentCard
-              key={assignment.id}
-              assignment={assignment}
-              today={date}
-            />
-          ))}
+          pastAssignments.map(renderSwipeableCard)}
       </View>
     </TabScreenScrollView>
   );

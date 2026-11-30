@@ -28,6 +28,9 @@ type Props = {
   assignment: Assignment;
   refreshKey?: number;
   onSelectionChange?: (tasks: Microtask[]) => void;
+  selectionOnly?: boolean;
+  /** Called once the last microtask is done, which completes the assignment. */
+  onAssignmentCompleted?: () => void;
 };
 
 type LoadStatus = 'loading' | 'ready' | 'error';
@@ -38,6 +41,8 @@ export function AssignmentMicrotasks({
   assignment,
   refreshKey = 0,
   onSelectionChange,
+  selectionOnly = false,
+  onAssignmentCompleted,
 }: Props) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [tasks, setTasks] = useState<Microtask[]>([]);
@@ -215,6 +220,14 @@ export function AssignmentMicrotasks({
       setSelectedIds((previous) =>
         previous.filter((id) => id !== task.id),
       );
+
+      // The database completes the assignment with its last microtask (#197),
+      // so the screen only needs to catch up.
+      const allDone = tasks.every(
+        (savedTask) => savedTask.id === task.id || savedTask.completed,
+      );
+
+      if (allDone) onAssignmentCompleted?.();
     } catch {
       if (requestVersion.current !== version) return;
 
@@ -368,7 +381,7 @@ export function AssignmentMicrotasks({
 
   return (
     <View style={styles.section}>
-      {status === 'ready' && tasks.length > 0 && (
+      {!selectionOnly && status === 'ready' && tasks.length > 0 && (
         <>
           <Text accessibilityRole="header" style={styles.heading}>
             Progress
@@ -514,7 +527,7 @@ export function AssignmentMicrotasks({
             </Text>
           )}
 
-          {tasks.map((task) => {
+          {tasks.filter((task) => !selectionOnly || !task.completed).map((task) => {
               const canSelect =
                 !assignment.completed &&
                 !task.completed &&
@@ -536,7 +549,20 @@ export function AssignmentMicrotasks({
                     task.completed && styles.completedCard,
                   ]}
                 >
-                  {/* Circle controls completion only. */}
+                  {selectionOnly ? (
+                    <View
+                      accessible={false}
+                      style={[
+                        styles.taskCircle,
+                        selected && styles.completedCircle,
+                      ]}
+                    >
+                      {selected && (
+                        <Text style={{ color: colors.softWhite }}>✓</Text>
+                      )}
+                    </View>
+                  ) : (
+
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={
@@ -598,6 +624,7 @@ export function AssignmentMicrotasks({
                       )}
                     </View>
                   </Pressable>
+                  )}
 
                   {/* Rest of card selects the task for studying. */}
                   <Pressable

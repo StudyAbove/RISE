@@ -53,7 +53,7 @@ export function CourseColorList() {
               <View style={styles.rowMain}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`${colorName}. Change the color for ${course.name}`}
+                  accessibilityLabel={`${colorName}. Change the color for ${course.canvasName}`}
                   accessibilityState={{ expanded: isOpen }}
                   hitSlop={8}
                   onPress={() => setOpenCourseId(isOpen ? null : course.id)}
@@ -64,11 +64,11 @@ export function CourseColorList() {
                   style={[styles.courseName, !course.syncEnabled && styles.courseNameOff]}
                   numberOfLines={1}
                 >
-                  {course.code ?? course.name}
+                  {course.canvasCode ?? course.canvasName}
                 </Text>
 
                 <Switch
-                  accessibilityLabel={`Sync ${course.name}`}
+                  accessibilityLabel={`Sync ${course.canvasName}`}
                   value={course.syncEnabled}
                   onValueChange={(syncEnabled) => changeCourse(course, { syncEnabled })}
                   trackColor={{ true: colors.eucalyptus, false: colors.mistGreen }}

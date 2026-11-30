@@ -63,8 +63,12 @@ export async function fetchCanvasConnection(): Promise<CanvasConnection | null> 
 
 export type CanvasCourse = {
   id: string;
+  /** The class without its section or term, e.g. "CECS 323". */
   name: string;
   code: string | null;
+  /** The name as Canvas has it, e.g. "CECS 323, Fall 2026", for Settings → Canvas. */
+  canvasName: string;
+  canvasCode: string | null;
   color: CourseColorKey;
   syncEnabled: boolean;
 };
@@ -83,9 +87,11 @@ export async function fetchCanvasCourses(): Promise<CanvasCourse[]> {
 
   return (data ?? []).map((course) => ({
     id: course.id,
-    // Without the section, e.g. "SEC 01".
+    // Without the section or term, e.g. "SEC 01" or "Fall 2026".
     name: removeCourseSection(course.name),
     code: course.code ? removeCourseCodeSection(course.code) : null,
+    canvasName: course.name,
+    canvasCode: course.code,
     color: (course.color ?? 'sage') as CourseColorKey,
     syncEnabled: course.sync_enabled,
   }));

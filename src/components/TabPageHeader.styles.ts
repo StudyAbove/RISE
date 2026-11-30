@@ -4,7 +4,8 @@ import { colors } from '../theme/colors';
 import { textStyles } from '../theme/typography';
 
 // Spacing follows Home's greeting and date (HomeHeader.styles.ts).
-const TITLE_TOP_SPACE = 28;
+/** Space between the settings row and the title. Calendar lines up with it too. */
+export const TITLE_TOP_SPACE = 28;
 const SUBTITLE_GAP = 4;
 
 /** How far the hills reach below the title and subtitle, like on Home. */

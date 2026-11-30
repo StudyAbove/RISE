@@ -32,6 +32,18 @@ jest.mock('../../../components/BackButton', () => ({
   BackButton: () => null,
 }));
 
+const mockStore = new Map<string, string>();
+
+jest.mock('expo-sqlite/kv-store', () => ({
+  __esModule: true,
+  default: {
+    getItemSync: (key: string) => mockStore.get(key) ?? null,
+    setItemSync: (key: string, value: string) => {
+      mockStore.set(key, value);
+    },
+  },
+}));
+
 jest.mock('../../../lib/supabase', () => ({
   supabase: {
     auth: { getSession: async () => ({ data: { session: { user: { id: 'student' } } }, error: null }) },
@@ -67,6 +79,7 @@ describe('StreakScreen', () => {
   beforeEach(() => {
     mockFetchAssignments.mockReset();
     mockNavigate.mockReset();
+    mockStore.clear();
   });
 
   it('shows the current streak, longest streak, total weeks, and this week', async () => {
@@ -243,6 +256,78 @@ describe('StreakScreen', () => {
 
       expect(await screen.findByText('0 days')).toBeTruthy();
       expect(screen.queryByRole('header', { name: 'This streak' })).toBeNull();
+    });
+  });
+
+  describe('while streak tracking is off (#15)', () => {
+    // Turned off on the 9th, after a 2-day streak.
+    function pauseSince(day: number) {
+      mockStore.set(
+        'rise.streakTracking.student',
+        JSON.stringify({
+          enabled: false,
+          pausedPeriods: [{ start: new Date(2026, 10, day, 0, 0).toISOString(), end: null }],
+        }),
+      );
+    }
+
+    it('freezes the streak and says it is paused', async () => {
+      pauseSince(9);
+      mockFetchAssignments.mockResolvedValue([
+        onTime(7),
+        onTime(8),
+        // Missed while paused: doesn't break the streak.
+        { ...onTime(9), completed: false, completedAt: null },
+        // Turned in while paused: doesn't add a day.
+        onTime(10),
+      ]);
+
+      await render(<StreakScreen />);
+
+      expect(await screen.findByText('2 days')).toBeTruthy();
+      expect(screen.getByText('Paused. Your streak is safe.')).toBeTruthy();
+      expect(screen.getByText('Streak tracking is paused. Nothing counts while it’s off.')).toBeTruthy();
+      expect(screen.queryByText(/brighter tomorrows/)).toBeNull();
+    });
+
+    it('turns tracking back on from the Streak page', async () => {
+      pauseSince(9);
+      mockFetchAssignments.mockResolvedValue([onTime(7), onTime(8)]);
+
+      await render(<StreakScreen />);
+      await fireEvent.press(await screen.findByRole('button', { name: 'Turn back on' }));
+
+      expect(screen.queryByText('Paused. Your streak is safe.')).toBeNull();
+      expect(screen.getByText('days and counting!')).toBeTruthy();
+      expect(JSON.parse(mockStore.get('rise.streakTracking.student') ?? '{}').enabled).toBe(true);
+    });
+  });
+
+  describe('badges (#9)', () => {
+    it('shows earned badges with their date and locked ones with progress', async () => {
+      // 12 on time, one a day, ending today: the 5th on Nov 4, the 10th on Nov 9.
+      mockFetchAssignments.mockResolvedValue(
+        Array.from({ length: 12 }, (_, index) => onTime(11 - index)),
+      );
+
+      await render(<StreakScreen />);
+
+      expect(await screen.findByRole('header', { name: 'Badges' })).toBeTruthy();
+      expect(screen.getByLabelText('5 on-time assignments badge, earned November 4')).toBeTruthy();
+      expect(screen.getByLabelText('10 on-time assignments badge, earned November 9')).toBeTruthy();
+      expect(screen.getByLabelText('25 on-time assignments badge, locked, 12 of 25')).toBeTruthy();
+      expect(screen.getByText('Earned Nov 4')).toBeTruthy();
+      expect(screen.getByText('12 / 25')).toBeTruthy();
+    });
+
+    it('shows all three locked before any on-time work', async () => {
+      mockFetchAssignments.mockResolvedValue([]);
+
+      await render(<StreakScreen />);
+
+      expect(await screen.findByText('0 / 5')).toBeTruthy();
+      expect(screen.getByText('0 / 10')).toBeTruthy();
+      expect(screen.getByText('0 / 25')).toBeTruthy();
     });
   });
 });
