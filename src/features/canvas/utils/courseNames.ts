@@ -1,7 +1,8 @@
 /**
- * Canvas class names and codes often include the section, e.g.
- * "CECS 491B SEC 01" or "ENGL 100-02". Students only need the class, so
- * RISE leaves the section out everywhere it shows a class.
+ * Canvas class names and codes often include the section or term, e.g.
+ * "CECS 491B SEC 01", "ENGL 100-02" or "CECS 323, Fall 2026". Students only
+ * need the class, so RISE leaves those out everywhere it shows a class,
+ * except Settings → Canvas, which shows the full Canvas name.
  */
 
 // "SEC 01", "Sec01", "Sec. 2", "Section 05", "SEC 01/02", "(SEC 03)",
@@ -9,6 +10,10 @@
 // like "Secure" or "Section Leader Training" are left alone.
 const SECTION_PATTERN =
   /\s*[-–,:/]?\s*\(?\bsec(?:tion)?\.?\s*[-#]?\s*\d[0-9a-z]{0,3}(?:\s*[/,&]\s*\d[0-9a-z]{0,3})*\)?/gi;
+
+// The term, e.g. ", Fall 2026", "(Spring 2027)", "Summer '26", "- Winter 2027".
+const TERM_PATTERN =
+  /\s*[-–,:/]?\s*\(?\b(?:fall|spring|summer|winter|autumn)\s*(?:semester\s*)?['’]?\s*(?:\d{4}|\d{2})\b\)?/gi;
 
 // A section number on the end of a class code, e.g. "ENGL 100-02".
 const CODE_SECTION_SUFFIX = /\s*-\s*\d{1,3}$/;
@@ -22,9 +27,12 @@ function tidy(text: string) {
     .trim();
 }
 
-/** "CECS 491B SEC 01 Senior Project" → "CECS 491B Senior Project". */
+/**
+ * "CECS 491B SEC 01 Senior Project" → "CECS 491B Senior Project", and
+ * "CECS 323, Fall 2026" → "CECS 323".
+ */
 export function removeCourseSection(name: string): string {
-  const cleaned = tidy(name.replace(SECTION_PATTERN, ' '));
+  const cleaned = tidy(name.replace(SECTION_PATTERN, ' ').replace(TERM_PATTERN, ' '));
 
   // Keep the original if cleaning would leave nothing.
   return cleaned || name.trim();

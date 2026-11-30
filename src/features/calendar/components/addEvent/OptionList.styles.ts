@@ -7,13 +7,14 @@ import { fonts } from '../../../../theme/typography';
 // tall enough to show about six at a time.
 export const OPTION_ROW_HEIGHT = 42;
 export const OPTION_LIST_MAX_HEIGHT = 260;
+export const OPTION_LIST_PADDING = 6;
 
 export const styles = StyleSheet.create({
   list: {
     maxHeight: OPTION_LIST_MAX_HEIGHT,
   },
   content: {
-    padding: 6,
+    padding: OPTION_LIST_PADDING,
   },
   option: {
     height: 38,

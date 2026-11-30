@@ -6,6 +6,7 @@ import { startOfWeek } from 'date-fns';
 import { TabPageHeader } from '../../../components/TabPageHeader';
 import { TabScreenScrollView } from '../../../components/TabScreenScrollView';
 import { getTotalStudySeconds } from '../../../repositories/studySessionsRepository';
+import { MoodTrendsCard } from '../../mood/components/MoodTrendsCard';
 import {
   fetchAnalyticsDisabled,
   loadAnalyticsDisabled,
@@ -77,7 +78,10 @@ export function AnalyticsScreen() {
       {analyticsDisabled ? (
         <Text style={styles.offMessage}>{ANALYTICS_OFF_MESSAGE}</Text>
       ) : (
-        <StudyTimeCard seconds={studySeconds} />
+        <>
+          <StudyTimeCard seconds={studySeconds} />
+          <MoodTrendsCard />
+        </>
       )}
     </TabScreenScrollView>
   );
