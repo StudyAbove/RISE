@@ -13,13 +13,20 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 
-import type { Assignment } from '../../../repositories/assignmentsRepository';
+import {
+  setAssignmentCompleted,
+  type Assignment,
+} from '../../../repositories/assignmentsRepository';
 import {
   fetchMicrotasks,
   requestMicrotaskGeneration,
   setMicrotaskCompleted,
   type Microtask,
 } from '../../../repositories/microtasksRepository';
+import {
+  fetchAiDisabled,
+  loadAiDisabled,
+} from '../../settings/services/aiPreferenceService';
 import { AssignmentMicrotasks } from '../components/AssignmentMicrotasks';
 
 // These tests use sample responses, not real accounts or AI requests.
@@ -30,9 +37,21 @@ jest.mock('../../../repositories/microtasksRepository', () => ({
   MicrotaskGenerationError: class extends Error {},
 }));
 
+jest.mock('../../../repositories/assignmentsRepository', () => ({
+  setAssignmentCompleted: jest.fn(async () => undefined),
+}));
+
+jest.mock('../../settings/services/aiPreferenceService', () => ({
+  loadAiDisabled: jest.fn(async () => false),
+  fetchAiDisabled: jest.fn(async () => false),
+}));
+
 const mockFetch = jest.mocked(fetchMicrotasks);
+const mockLoadAiDisabled = jest.mocked(loadAiDisabled);
+const mockFetchAiDisabled = jest.mocked(fetchAiDisabled);
 const mockGenerate = jest.mocked(requestMicrotaskGeneration);
 const mockSetCompleted = jest.mocked(setMicrotaskCompleted);
+const mockSetAssignmentCompleted = jest.mocked(setAssignmentCompleted);
 
 const assignment: Assignment = {
   id: 'assignment-1',
@@ -72,6 +91,8 @@ beforeEach(() => {
   mockGenerate.mockReset();
   mockSetCompleted.mockReset();
   mockSetCompleted.mockResolvedValue(false);
+  mockLoadAiDisabled.mockReset().mockResolvedValue(false);
+  mockFetchAiDisabled.mockReset().mockResolvedValue(false);
 
   mockFetch.mockResolvedValue([]);
   mockGenerate.mockResolvedValue({
@@ -202,6 +223,68 @@ describe('AssignmentMicrotasks', () => {
     ).toBeNull();
 
     expect(mockGenerate).not.toHaveBeenCalled();
+  });
+
+  it('does not generate tasks when AI is turned off in Settings', async () => {
+    mockFetchAiDisabled.mockResolvedValue(true);
+
+    await render(<AssignmentMicrotasks assignment={assignment} />);
+
+    expect(
+      await screen.findByText(/AI features are turned off in Settings/),
+    ).toBeTruthy();
+
+    expect(mockGenerate).not.toHaveBeenCalled();
+    expect(screen.queryByText('Try again')).toBeNull();
+  });
+
+  it('allows generation when AI was re-enabled on another device', async () => {
+    mockLoadAiDisabled.mockResolvedValue(true);
+    mockFetchAiDisabled.mockResolvedValue(false);
+
+    await render(<AssignmentMicrotasks assignment={assignment} />);
+
+    expect(mockFetchAiDisabled).toHaveBeenCalled();
+    expect(mockGenerate).toHaveBeenCalledWith(assignment.id);
+    expect(mockLoadAiDisabled).not.toHaveBeenCalled();
+  });
+
+  it('prevents generation when AI was disabled on another device', async () => {
+    mockLoadAiDisabled.mockResolvedValue(false);
+    mockFetchAiDisabled.mockResolvedValue(true);
+
+    await render(<AssignmentMicrotasks assignment={assignment} />);
+
+    expect(
+      await screen.findByText(/AI features are turned off in Settings/),
+    ).toBeTruthy();
+
+    expect(mockGenerate).not.toHaveBeenCalled();
+    expect(mockLoadAiDisabled).not.toHaveBeenCalled();
+  });
+
+  it('uses the cached disabled preference when the profile cannot load', async () => {
+    mockFetchAiDisabled.mockRejectedValue(new Error('offline'));
+    mockLoadAiDisabled.mockResolvedValue(true);
+
+    await render(<AssignmentMicrotasks assignment={assignment} />);
+
+    expect(
+      await screen.findByText(/AI features are turned off in Settings/),
+    ).toBeTruthy();
+
+    expect(mockLoadAiDisabled).toHaveBeenCalled();
+    expect(mockGenerate).not.toHaveBeenCalled();
+  });
+
+  it('uses the cached enabled preference when the profile cannot load', async () => {
+    mockFetchAiDisabled.mockRejectedValue(new Error('offline'));
+    mockLoadAiDisabled.mockResolvedValue(false);
+
+    await render(<AssignmentMicrotasks assignment={assignment} />);
+
+    expect(mockLoadAiDisabled).toHaveBeenCalled();
+    expect(mockGenerate).toHaveBeenCalledWith(assignment.id);
   });
 
   it('lets the student retry a failed task load', async () => {
@@ -598,6 +681,43 @@ describe('AssignmentMicrotasks selection and undo', () => {
     ).toBeTruthy();
   });
 });
+describe('unchecking a task on a completed assignment', () => {
+  beforeEach(() => {
+    mockSetAssignmentCompleted.mockClear();
+  });
+
+  it('unchecks the task and reopens the assignment', async () => {
+    const onAssignmentReopened = jest.fn();
+
+    mockFetch.mockResolvedValue([savedTask({ completed: true })]);
+    mockSetCompleted.mockResolvedValueOnce(false);
+
+    await render(
+      <AssignmentMicrotasks
+        assignment={{ ...assignment, completed: true }}
+        onAssignmentReopened={onAssignmentReopened}
+      />,
+    );
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Mark Step 1 incomplete' }));
+
+    expect(mockSetCompleted).toHaveBeenCalledWith(assignment.id, 'task-1', false);
+    await waitFor(() => expect(onAssignmentReopened).toHaveBeenCalledTimes(1));
+    expect(mockSetAssignmentCompleted).toHaveBeenCalledWith(assignment.id, false);
+  });
+
+  it('leaves an open assignment alone when unchecking', async () => {
+    mockFetch.mockResolvedValue([savedTask({ completed: true })]);
+    mockSetCompleted.mockResolvedValueOnce(false);
+
+    await render(<AssignmentMicrotasks assignment={assignment} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Mark Step 1 incomplete' }));
+
+    await waitFor(() => expect(mockSetCompleted).toHaveBeenCalled());
+    expect(mockSetAssignmentCompleted).not.toHaveBeenCalled();
+  });
+});
+
 describe('completing the assignment from its microtasks (#197)', () => {
   // The database completes the assignment; the screen just updates.
   it('updates the screen once the last task is done', async () => {

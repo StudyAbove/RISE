@@ -10,6 +10,7 @@ import {
   type Assignment,
 } from '../../../repositories/assignmentsRepository';
 import { getCalendarEventsInRange } from '../../../repositories/calendarEventsRepository';
+import { fetchAiDisabled } from '../../settings/services/aiPreferenceService';
 import { getEventMinutesByDay } from '../utils/dailyStudyTime';
 
 export type HomeDataStatus = 'loading' | 'ready' | 'error' | 'signedOut';
@@ -46,6 +47,8 @@ export function useHomeData() {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [eventMinutesByDay, setEventMinutesByDay] = useState<Map<number, number>>(new Map());
   const [status, setStatus] = useState<HomeDataStatus>('loading');
+  // For the streak counter's tracking setting (#15).
+  const [userId, setUserId] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -62,6 +65,8 @@ export function useHomeData() {
             setStatus('signedOut');
             return;
           }
+
+          setUserId(data.session.user.id);
 
           const [loaded, eventMinutes] = await Promise.all([
             fetchAssignments(),
@@ -81,6 +86,9 @@ export function useHomeData() {
           if (!needsEstimate) return;
 
           try {
+            // Students who turned AI off keep RISE's own guesses.
+            if (await fetchAiDisabled()) return;
+
             const estimated = await requestAssignmentEstimates();
 
             if (!active || estimated === 0) return;
@@ -111,5 +119,5 @@ export function useHomeData() {
     }, []),
   );
 
-  return { status, assignments, eventMinutesByDay };
+  return { status, assignments, eventMinutesByDay, userId };
 }

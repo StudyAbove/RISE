@@ -164,9 +164,11 @@ export function ExtensionEmailScreen() {
       );
     } catch (error) {
       setMessage(
-        error instanceof ExtensionEmailError && error.code === 'ai_unavailable'
-          ? 'Writing emails isn’t available right now. Please try again later.'
-          : 'Couldn’t write the email. Please try again.',
+        error instanceof ExtensionEmailError && error.code === 'ai_disabled'
+          ? 'AI features are turned off in Settings, so RISE can’t write this email.'
+          : error instanceof ExtensionEmailError && error.code === 'ai_unavailable'
+            ? 'Writing emails isn’t available right now. Please try again later.'
+            : 'Couldn’t write the email. Please try again.',
       );
     } finally {
       setGenerating(false);

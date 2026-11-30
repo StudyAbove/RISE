@@ -11,8 +11,11 @@ const AUTO_SYNC_ALARM = 'rise-auto-sync';
 // opening Canvas not to start another one.
 const AUTO_SYNC_MINUTES = 30;
 const SYNC_FRESH_MS = 10 * 60 * 1000;
+// How long a Canvas "does this class have a syllabus?" check is reused.
+const SYLLABUS_PRESENCE_TTL_MS = 6 * 60 * 60 * 1000;
 
 let syncInProgress = null;
+const syllabusCourseScans = new Map();
 
 /** Calls the canvas-extension function and throws its error message on failure. */
 async function callRise(body, token) {
@@ -64,14 +67,49 @@ async function callRiseFormData(formData, action, token) {
   } catch {
     throw new Error("Rise couldn't be reached. Check your internet connection.");
   }
-  const data = await response.json().catch(() => ({}));
+  const responseText = await response.text();
+  let data;
+  try {
+    data = JSON.parse(responseText);
+  } catch {
+    data = { error: `The scan request returned an unreadable response (HTTP ${response.status}).` };
+  }
   if (!response.ok) {
-    const error = new Error(data.error || 'Something went wrong. Please try again.');
+    const error = new Error(data.error || `The scan request failed (HTTP ${response.status}).`);
     error.code = data.code;
     if (error.code === 'reconnect_required') await chrome.storage.local.remove(['token', 'lastSync']);
     throw error;
   }
   return data;
+}
+
+/**
+ * Whether the student has AI turned on in the RISE app's Settings:
+ * 'on', 'off', or 'unknown' when RISE can't say (offline, older backend).
+ * Only 'off' stops AI work here; the server still refuses it when AI is off.
+ */
+async function getAiStatus() {
+  let status = 'unknown';
+  try {
+    const { aiDisabled } = await callRise({ action: 'aiStatus' }, await getToken());
+    if (aiDisabled === false) status = 'on';
+    if (aiDisabled === true) status = 'off';
+  } catch {
+    // Stays 'unknown'.
+  }
+  lastKnownAiStatus = status;
+  return status;
+}
+
+// The last answer, for checks that can't wait on the network. Lost when the
+// service worker sleeps; the syllabus screen asks again each time it opens.
+let lastKnownAiStatus = null;
+
+function aiDisabledError() {
+  return Object.assign(
+    new Error('AI functionality is turned off in the app. Manual Input is required.'),
+    { code: 'ai_disabled' },
+  );
 }
 
 async function getToken() {
@@ -115,13 +153,154 @@ function syncFromCanvas(origin) {
   syncInProgress ??= (async () => {
     try {
       await chrome.storage.local.set({ canvasOrigin: origin });
-      return await sendSync(await RiseCanvasApi.collect(origin));
+      const payload = await RiseCanvasApi.collect(origin);
+      const result = await sendSync(payload);
+
+      // Runs after the sync is reported, so reading files never slows it down.
+      readAttachedFiles(origin, payload).catch(() => {});
+      return result;
     } finally {
       syncInProgress = null;
     }
   })();
 
   return syncInProgress;
+}
+
+/**
+ * Module pages and files for assignments that have no description or linked
+ * files, e.g. a "Project3" page for "Project 3" (#200). Only unfinished work
+ * that isn't long past due, so old assignments don't cost a lookup.
+ */
+async function findModuleSourcesForEmpty(origin, { assignments, courses }) {
+  const oldestDue = Date.now() - 24 * 60 * 60 * 1000;
+  const byCourse = new Map();
+
+  for (const assignment of assignments) {
+    const isEmpty = !assignment.description && assignment.fileIds.length === 0 && !assignment.submitted;
+    const isCurrent = !assignment.dueAt || Date.parse(assignment.dueAt) > oldestDue;
+    if (!isEmpty || !isCurrent) continue;
+    byCourse.set(assignment.courseId, [...(byCourse.get(assignment.courseId) || []), assignment]);
+  }
+
+  const found = new Map();
+  for (const [courseId, courseAssignments] of byCourse) {
+    const code = courses.find((course) => course.id === courseId)?.code || '';
+    const sources = await RiseCanvasApi.findModuleSources(origin, courseId, courseAssignments, code).catch(() => new Map());
+    for (const [id, ids] of sources) found.set(id, ids);
+  }
+
+  return found;
+}
+
+// Assignments read per sync, so one sync never runs long; the rest are read on
+// the next ones. The upload limit leaves room for the form.
+const MAX_FILE_READS_PER_SYNC = 10;
+const MAX_UPLOAD_BYTES = 8.5 * 1024 * 1024;
+let readingFiles = false;
+
+/**
+ * Downloads what Rise still needs for one assignment, one source at a time,
+ * so one broken or slow file doesn't stop the rest. Returns the form to send,
+ * or null if nothing could be prepared this time.
+ */
+async function prepareSources(origin, assignment) {
+  const form = new FormData();
+  form.set('canvasAssignmentId', assignment.canvasAssignmentId);
+  form.set('fileIds', JSON.stringify(assignment.fileIds));
+
+  const skipped = [];
+  let totalBytes = 0;
+  let added = 0;
+
+  // A file Rise can't use (wrong type, too big) is skipped for good; a failed
+  // download is left out, so it's tried again on the next sync.
+  const download = (fileId) => RiseCanvasApi.downloadAssignmentFile(origin, fileId)
+    .then((file) => file ?? 'skip')
+    .catch((error) => {
+      console.warn('Rise could not download an attached file:', error);
+      return null;
+    });
+
+  // A file over the upload limit waits for the next sync instead of being
+  // marked as read; the first source always fits.
+  const fits = (bytes) => added === 0 || totalBytes + bytes <= MAX_UPLOAD_BYTES;
+
+  for (const id of assignment.missing) {
+    if (id.startsWith('page:')) {
+      const page = await RiseCanvasApi.readCoursePage(origin, assignment.courseId, id.slice(5)).catch(() => null);
+      if (!page) continue;
+
+      form.append(`page:${id}`, `Page "${page.title}":\n${page.text}`);
+      added += 1;
+
+      // Files linked inside the page are read along with it, while they fit.
+      for (const fileId of page.fileIds) {
+        const file = await download(fileId);
+        if (file && file !== 'skip' && totalBytes + file.blob.size <= MAX_UPLOAD_BYTES) {
+          totalBytes += file.blob.size;
+          form.append(`file:${id}`, file.blob, file.name);
+        }
+      }
+      continue;
+    }
+
+    const file = await download(id);
+    if (file === 'skip') {
+      skipped.push(id);
+    } else if (file && fits(file.blob.size)) {
+      totalBytes += file.blob.size;
+      added += 1;
+      form.append(`file:${id}`, file.blob, file.name);
+    }
+  }
+
+  form.set('skipped', JSON.stringify(skipped));
+  return added > 0 || skipped.length > 0 ? form : null;
+}
+
+/**
+ * Sends Rise the files and module pages with assignment instructions, so the
+ * estimate and microtasks can use them (#200). Rise says which are still
+ * missing, so each is read only once.
+ */
+async function readAttachedFiles(origin, payload) {
+  if (readingFiles) return;
+  readingFiles = true;
+
+  try {
+    // Files are read with AI, so skip them when AI is turned off.
+    if (await getAiStatus() === 'off') return;
+
+    const token = await getToken();
+    const moduleSources = await findModuleSourcesForEmpty(origin, payload);
+    const linked = payload.assignments
+      .map((assignment) => ({
+        canvasAssignmentId: String(assignment.id),
+        fileIds: assignment.fileIds.length ? assignment.fileIds : moduleSources.get(String(assignment.id)) || [],
+      }))
+      .filter((assignment) => assignment.fileIds.length > 0)
+      .slice(0, 300);
+
+    if (linked.length === 0) return;
+
+    const { assignments: needed } = await callRise({ action: 'assignmentsNeedingFiles', assignments: linked }, token);
+    const courseIds = new Map(payload.assignments.map((assignment) => [String(assignment.id), assignment.courseId]));
+
+    for (const assignment of needed.slice(0, MAX_FILE_READS_PER_SYNC)) {
+      try {
+        const form = await prepareSources(origin, { ...assignment, courseId: courseIds.get(assignment.canvasAssignmentId) });
+        if (form) await callRiseFormData(form, 'readAssignmentFiles', token);
+      } catch (error) {
+        // Try this assignment again on the next sync. Saved so a problem can
+        // be found from the extension's service worker console.
+        console.warn('Rise could not read attached files:', error);
+        await chrome.storage.local.set({ lastFileReadError: { at: new Date().toISOString(), message: error.message } });
+      }
+    }
+  } finally {
+    readingFiles = false;
+  }
 }
 
 /** Background sync when the student is connected and hasn't synced recently. */
@@ -208,10 +387,172 @@ function combineSyllabusText(sourceText, sourceContext) {
   return `${String(sourceText || '').slice(0, bodyLimit)}\n\n${sourceContext}`;
 }
 
+function syllabusCourseScanKey(origin, course) {
+  return `${encodeURIComponent(origin)}:${course.canvasCourseId}:${course.courseId}`;
+}
+
+function getOrStartSyllabusCourseScan(origin, course) {
+  const key = syllabusCourseScanKey(origin, course);
+  const existing = syllabusCourseScans.get(key);
+  if (existing) return existing;
+
+  const scan = (async () => {
+    const storageKey = `syllabusScanPrefetch:${key}`;
+    const { [storageKey]: cached } = await chrome.storage.local.get(storageKey);
+    // This short-lived local handoff lets a scan started from the Canvas
+    // decision screen survive service-worker suspension before AI Extract.
+    if (cached?.review && Date.now() - cached.at < 4 * 60 * 60 * 1000) return cached.review;
+
+    const collected = await RiseCanvasApi.collectSyllabusSources(origin, course.canvasCourseId);
+    const form = new FormData();
+    form.set('courseId', course.courseId);
+    form.set('canvasCourseId', course.canvasCourseId);
+    form.set('sources', JSON.stringify(collected.sources));
+    const documents = collected.documents.map((document, index) => {
+      const formKey = `document_${index}`;
+      form.append(formKey, document.blob, document.title);
+      return {
+        id: document.id,
+        title: document.title,
+        url: document.url,
+        type: document.type === 'application/pdf' ? 'PDF' : 'DOCX',
+        form_key: formKey,
+      };
+    });
+    form.set('documents', JSON.stringify(documents));
+
+    const extracted = await callRiseFormData(form, 'extractSyllabusSources', await getToken());
+    const source = extracted.primarySource;
+    const review = {
+      aiPull: true,
+      hasSyllabus: Boolean(collected.sources.length || collected.documents.length),
+      sourceName: source?.title || null,
+      sourceType: source?.type || 'Canvas course material',
+      sourceUrl: source?.url || null,
+      scannedSourceCount: extracted.scannedSourceCount ?? collected.sources.length,
+      scannedDocumentCount: extracted.scannedDocumentCount ?? collected.documents.length,
+      syllabusInfo: extracted.syllabusInfo ?? {},
+      ...(collected.pageLimitReached || collected.scanWarnings?.length
+        ? {
+          scanNote: [
+            ...(collected.pageLimitReached ? ['The course has more pages than the scan limit; the most relevant pages were scanned.'] : []),
+            ...(collected.scanWarnings || []),
+          ].join(' '),
+        }
+        : {}),
+    };
+    await chrome.storage.local.set({ [storageKey]: { at: Date.now(), review } });
+    return review;
+  })().catch((error) => {
+    syllabusCourseScans.delete(key);
+    throw error;
+  });
+
+  syllabusCourseScans.set(key, scan);
+  return scan;
+}
+
+function prefetchSyllabusCourses(origin, courses) {
+  const queue = [...(courses || [])];
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
+    while (cursor < queue.length) {
+      const course = queue[cursor++];
+      // Start all selected courses immediately while limiting concurrent load.
+      await getOrStartSyllabusCourseScan(origin, course).catch(() => {});
+    }
+  });
+  return Promise.all(workers);
+}
+
+/**
+ * Classes whose syllabus RISE could not find, kept so the popup can warn about
+ * them even after the student saves details for the class by hand.
+ */
+async function rememberSyllabusNotFound(course) {
+  const { syllabusNotFound = {} } = await chrome.storage.local.get('syllabusNotFound');
+  syllabusNotFound[course.courseId] = {
+    courseId: course.courseId,
+    canvasCourseId: course.canvasCourseId,
+    name: course.name,
+    code: course.code,
+    term: course.term,
+  };
+  await chrome.storage.local.set({ syllabusNotFound });
+}
+
+async function forgetSyllabusNotFound(courseId) {
+  const { syllabusNotFound = {} } = await chrome.storage.local.get('syllabusNotFound');
+  if (!(courseId in syllabusNotFound)) return;
+  delete syllabusNotFound[courseId];
+  await chrome.storage.local.set({ syllabusNotFound });
+}
+
+/** Adds a class to the "Syllabus not found" warning list once. */
+function withSkippedCourse(skippedCourses, course) {
+  const list = skippedCourses ?? [];
+  if (list.some((skipped) => skipped.courseId === course.courseId)) return list;
+  return [...list, { courseId: course.courseId, name: course.name }];
+}
+
+async function scanCurrentCourseSyllabus(flow) {
+  const course = flow.courses[flow.index];
+  const scanning = { ...flow, status: 'scanning', suggestion: null, review: null, homeOpened: false };
+  await chrome.storage.local.set({ syllabusSourceFlow: scanning, syllabusSourceError: null });
+
+  try {
+    const scanKey = syllabusCourseScanKey(flow.origin, course);
+    const review = {
+      ...course,
+      ...await getOrStartSyllabusCourseScan(flow.origin, course),
+    };
+    syllabusCourseScans.delete(scanKey);
+    await chrome.storage.local.remove(`syllabusScanPrefetch:${scanKey}`);
+    // A class whose scan finds no syllabus still opens the review form, and is
+    // also listed in the "Syllabus not found" warning when the flow finishes.
+    const notFound = review.hasSyllabus === false;
+    const skippedCourses = notFound
+      ? withSkippedCourse(scanning.skippedCourses, course)
+      : scanning.skippedCourses;
+    await (notFound ? rememberSyllabusNotFound(course) : forgetSyllabusNotFound(course.courseId));
+    await chrome.storage.local.set({
+      syllabusSourceFlow: { ...scanning, status: 'review', review, skippedCourses },
+      syllabusSourceError: null,
+    });
+    if (review.sourceUrl && flow.tabId) {
+      await chrome.tabs.update(flow.tabId, { url: review.sourceUrl }).catch(() => {});
+    }
+  } catch (error) {
+    await rememberSyllabusNotFound(course);
+    await chrome.storage.local.set({
+      syllabusSourceFlow: {
+        ...scanning,
+        status: 'review',
+        skippedCourses: withSkippedCourse(scanning.skippedCourses, course),
+        review: {
+          ...course,
+          aiPull: true,
+          hasSyllabus: false,
+          syllabusInfo: {},
+          scannedSourceCount: 0,
+          scannedDocumentCount: 0,
+          processingError: error.message || 'RISE could not scan this course. Add the details you know below.',
+        },
+      },
+      syllabusSourceError: null,
+    });
+  }
+}
+
 async function locateCurrentSyllabus(flow) {
   const course = flow.courses[flow.index];
   if (!course) {
     await chrome.storage.local.set({ syllabusSourceFlow: { ...flow, status: 'done' } });
+    return;
+  }
+
+  if (flow.mode !== 'manual') {
+    await scanCurrentCourseSyllabus(flow);
     return;
   }
 
@@ -299,8 +640,59 @@ const messageHandlers = {
     });
   },
 
+  /**
+   * Tracked classes with no syllabus: ones Canvas shows no syllabus for, plus
+   * ones whose syllabus RISE could not find during AI Extract or that the
+   * student marked as not posted. Checked in Canvas, not the RISE database.
+   */
   async listMissingSyllabusCourses() {
-    return callRise({ action: 'missingSyllabusCourses' }, await getToken());
+    const {
+      canvasOrigin,
+      syllabusNotFound = {},
+      syllabusPresence = {},
+    } = await chrome.storage.local.get(['canvasOrigin', 'syllabusNotFound', 'syllabusPresence']);
+    const origin = canvasOrigin || self.RISE_CONFIG.canvasUrl;
+
+    let tracked;
+    try {
+      tracked = (await messageHandlers.listCourses({ origin })).filter((course) => course.syncEnabled);
+    } catch (error) {
+      // Without Canvas we can't see which classes are tracked, so show what we remember.
+      const remembered = Object.values(syllabusNotFound);
+      if (remembered.length) return { courses: remembered };
+      throw new Error('Open Canvas and sign in to check your classes for a syllabus.');
+    }
+
+    const now = Date.now();
+    const presence = { ...syllabusPresence };
+    const queue = tracked.filter((course) => !(course.courseId in syllabusNotFound));
+    let cursor = 0;
+    await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
+      while (cursor < queue.length) {
+        const course = queue[cursor++];
+        const cached = presence[course.courseId];
+        if (cached && now - cached.at < SYLLABUS_PRESENCE_TTL_MS) continue;
+        try {
+          const found = await RiseCanvasApi.findLikelySyllabusPath(origin, course.canvasCourseId);
+          presence[course.courseId] = { at: now, found: Boolean(found) };
+        } catch {
+          // Leave the class unlisted if Canvas couldn't be checked this time.
+        }
+      }
+    }));
+    await chrome.storage.local.set({ syllabusPresence: presence });
+
+    return {
+      courses: tracked
+        .filter((course) => course.courseId in syllabusNotFound || presence[course.courseId]?.found === false)
+        .map((course) => ({
+          courseId: course.courseId,
+          canvasCourseId: course.canvasCourseId,
+          name: course.name,
+          code: course.code,
+          term: course.term,
+        })),
+    };
   },
 
   async saveCourseChoices({ choices }) {
@@ -316,8 +708,15 @@ const messageHandlers = {
     return callRise({ action: 'saveManualSyllabus', courseId, syllabusInfo }, await getToken());
   },
 
+  async aiStatus() {
+    return { status: await getAiStatus() };
+  },
+
   async startSyllabusSourceFlow({ courses, mode = 'ai' }, sender) {
-    if (!sender.tab?.id) throw new Error('Open Canvas in a browser tab to start AI Pull.');
+    if (!sender.tab?.id) throw new Error('Open Canvas in a browser tab to start AI Extract.');
+    // Chrome only opens the side panel right after the click, so use the
+    // remembered answer here and confirm with the server just below.
+    if (mode !== 'manual' && lastKnownAiStatus === 'off') throw aiDisabledError();
     // Open the side panel directly from the user's click before doing async work.
     const opening = chrome.sidePanel.open({ tabId: sender.tab.id });
     const flow = {
@@ -336,10 +735,34 @@ const messageHandlers = {
       skippedCourses: [],
     };
     if (!flow.courses.length) throw new Error('Choose at least one class first.');
+    if (flow.mode !== 'manual' && await getAiStatus() === 'off') {
+      await opening.catch(() => {});
+      throw aiDisabledError();
+    }
     await chrome.storage.local.set({ syllabusSourceFlow: flow });
+    if (flow.mode !== 'manual') prefetchSyllabusCourses(flow.origin, flow.courses);
     await opening;
     await locateCurrentSyllabus(flow);
     return { started: true };
+  },
+
+  async prefetchSyllabusCourses({ courses }, sender) {
+    if (!sender.tab?.url || !Array.isArray(courses) || !courses.length
+      || courses.some((course) => !course?.courseId || !/^\d+$/.test(String(course.canvasCourseId ?? '')))) {
+      throw new Error('Choose at least one Canvas class to prepare its syllabus scan.');
+    }
+    // No AI scans ahead of time when AI is turned off.
+    if (await getAiStatus() === 'off') return { started: false, courseCount: 0 };
+    const origin = new URL(sender.tab.url).origin;
+    const normalizedCourses = courses.map((course) => ({
+      courseId: course.courseId,
+      canvasCourseId: String(course.canvasCourseId),
+      name: course.name ?? course.code ?? 'Class',
+    }));
+    // Start prefetching before the user clicks AI Extract; the active flow reuses
+    // these promises instead of making duplicate Canvas or OpenAI requests.
+    prefetchSyllabusCourses(origin, normalizedCourses);
+    return { started: true, courseCount: normalizedCourses.length };
   },
 
   async findDifferentSyllabusPage() {
@@ -366,7 +789,7 @@ const messageHandlers = {
   async captureSyllabusPage() {
     const { syllabusSourceFlow: flow } = await chrome.storage.local.get('syllabusSourceFlow');
     const course = flow?.courses?.[flow.index];
-    if (!course) throw new Error('There is no active syllabus search. Start AI Pull from Canvas.');
+    if (!course) throw new Error('There is no active syllabus search. Start AI Extraction from Canvas.');
 
     if (flow.mode === 'manual') {
       const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -443,6 +866,7 @@ const messageHandlers = {
     const course = flow?.courses?.[flow.index];
     if (!course || flow.status !== 'review') throw new Error('Pull the syllabus before saving its details.');
     await callRise({ action: 'saveManualSyllabus', courseId: course.courseId, syllabusInfo }, await getToken());
+    if (flow.review?.hasSyllabus === true) await forgetSyllabusNotFound(course.courseId);
     const nextIndex = flow.index + 1;
     if (nextIndex >= flow.courses.length) {
       await chrome.storage.local.set({ syllabusSourceFlow: { ...flow, status: 'done', review: null } });
@@ -456,10 +880,8 @@ const messageHandlers = {
   async skipSyllabusSourceFlow() {
     const { syllabusSourceFlow: flow } = await chrome.storage.local.get('syllabusSourceFlow');
     if (!flow?.courses?.[flow.index]) throw new Error('There is no active class to skip.');
-    const skippedCourses = [
-      ...(flow.skippedCourses ?? []),
-      { courseId: flow.courses[flow.index].courseId, name: flow.courses[flow.index].name },
-    ];
+    const skippedCourses = withSkippedCourse(flow.skippedCourses, flow.courses[flow.index]);
+    await rememberSyllabusNotFound(flow.courses[flow.index]);
     const nextIndex = flow.index + 1;
     await chrome.storage.local.remove('syllabusSourceError');
     if (nextIndex >= flow.courses.length) {

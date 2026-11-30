@@ -20,6 +20,7 @@ import { ExtensionEmailScreen } from '../../help/screens/ExtensionEmailScreen';
 import { OfficeHoursScreen } from '../../help/screens/OfficeHoursScreen';
 import { ClassWeekScreen } from '../../home/screens/ClassWeekScreen';
 import { StreakScreen } from '../../streak/screens/StreakScreen';
+import { MoodTrendsScreen } from '../../mood/screens/MoodTrendsScreen';
 import { TakeABreakScreen } from '../../breaks/screens/TakeABreakScreen';
 import { BreakSessionScreen } from '../../breaks/screens/BreakSessionScreen';
 import CheckInboxScreen from '../../auth/screens/CheckInboxScreen';
@@ -734,6 +735,7 @@ export function RootNavigator({
               name="Streak"
               component={StreakScreen}
             />
+            <Stack.Screen name="MoodTrends" component={MoodTrendsScreen} />
             <Stack.Screen
               name="FocusSession"
               component={FocusSessionScreen}

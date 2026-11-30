@@ -8,7 +8,10 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import type { Assignment } from '../../../repositories/assignmentsRepository';
+import {
+  setAssignmentCompleted,
+  type Assignment,
+} from '../../../repositories/assignmentsRepository';
 import {
   fetchMicrotasks,
   MicrotaskGenerationError,
@@ -16,6 +19,10 @@ import {
   setMicrotaskCompleted,
   type Microtask,
 } from '../../../repositories/microtasksRepository';
+import {
+  fetchAiDisabled,
+  loadAiDisabled,
+} from '../../settings/services/aiPreferenceService';
 import { colors, statusColors } from '../../../theme/colors';
 import { textStyles } from '../../../theme/typography';
 import { formatEstimate } from '../utils/assignmentEstimate';
@@ -26,10 +33,13 @@ import {
 
 type Props = {
   assignment: Assignment;
+  refreshKey?: number;
   onSelectionChange?: (tasks: Microtask[]) => void;
   selectionOnly?: boolean;
   /** Called once the last microtask is done, which completes the assignment. */
   onAssignmentCompleted?: () => void;
+  /** Called after unchecking a task reopens a completed assignment. */
+  onAssignmentReopened?: () => void;
 };
 
 type LoadStatus = 'loading' | 'ready' | 'error';
@@ -38,9 +48,11 @@ type LoadStatus = 'loading' | 'ready' | 'error';
 // Session selection is separate from saved completion.
 export function AssignmentMicrotasks({
   assignment,
+  refreshKey = 0,
   onSelectionChange,
   selectionOnly = false,
   onAssignmentCompleted,
+  onAssignmentReopened,
 }: Props) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [tasks, setTasks] = useState<Microtask[]>([]);
@@ -50,10 +62,14 @@ export function AssignmentMicrotasks({
   const [reloadCount, setReloadCount] = useState(0);
   const [updatingTaskId, setUpdatingTaskId] = useState<string | null>(null);
   const [completionError, setCompletionError] = useState('');
+  // Turned off in Settings: saved tasks still show, new ones aren't made.
+  // Refresh the profile preference, falling back to this device's copy.
+  const [aiDisabled, setAiDisabled] = useState(false);
   const completionInProgress = useRef(false);
 
   // Ignore old requests after this component reloads or unmounts.
   const requestVersion = useRef(0);
+  const loadedTasksAssignmentRef = useRef<string | null>(null);
 
   // Prevent duplicate generation within the current load.
   const generationInProgress = useRef<number | null>(null);
@@ -62,23 +78,41 @@ export function AssignmentMicrotasks({
     const version = ++requestVersion.current;
 
     async function loadTasks() {
-      setStatus('loading');
-      setTasks([]);
+      if (loadedTasksAssignmentRef.current !== assignment.id) {
+        setStatus('loading');
+        setTasks([]);
+        setSelectedIds([]);
+      }
       setNotice('');
       setGenerating(false);
 
       try {
+        const aiOff = await fetchAiDisabled().catch(
+          () => loadAiDisabled(),
+        );
+
+        if (requestVersion.current !== version) return;
+
+        setAiDisabled(aiOff);
+
         const savedTasks = await fetchMicrotasks(assignment.id);
 
         if (requestVersion.current !== version) return;
 
+        loadedTasksAssignmentRef.current = assignment.id;
         setTasks(savedTasks);
+        setSelectedIds((previous) =>
+          previous.filter((id) =>
+            savedTasks.some((task) => task.id === id && !task.completed),
+          ),
+        );
         setStatus('ready');
 
         if (
           savedTasks.length === 0 &&
           hasSavedEstimate &&
-          !assignment.completed
+          !assignment.completed &&
+          !aiOff
         ) {
           await generateTasks();
           return;
@@ -110,7 +144,11 @@ export function AssignmentMicrotasks({
       } catch {
         if (requestVersion.current !== version) return;
 
-        setStatus('error');
+        if (loadedTasksAssignmentRef.current !== assignment.id) {
+          setStatus('error');
+        } else {
+          setNotice('Could not refresh tasks. Your saved tasks are still shown.');
+        }
       }
     }
 
@@ -124,6 +162,7 @@ export function AssignmentMicrotasks({
     assignment.estimatedMinutes,
     assignment.completed,
     reloadCount,
+    refreshKey,
   ]);
 
   const hasSavedEstimate =
@@ -259,6 +298,21 @@ export function AssignmentMicrotasks({
       setSelectedIds((previous) =>
         previous.filter((id) => id !== task.id),
       );
+
+      // A task left to do means the assignment isn't finished, so reopen it.
+      // Work actually submitted on Canvas is marked done again at the next sync.
+      if (assignment.completed) {
+        try {
+          await setAssignmentCompleted(assignment.id, false);
+          if (requestVersion.current === version) onAssignmentReopened?.();
+        } catch {
+          if (requestVersion.current === version) {
+            setCompletionError(
+              'The task is unchecked, but the assignment couldn’t be reopened. Please try again.',
+            );
+          }
+        }
+      }
     } catch {
       if (requestVersion.current !== version) return;
 
@@ -310,7 +364,13 @@ export function AssignmentMicrotasks({
         throw new Error('No saved tasks were returned.');
       }
 
-      setTasks(savedTasks);
+      loadedTasksAssignmentRef.current = assignment.id;
+        setTasks(savedTasks);
+        setSelectedIds((previous) =>
+          previous.filter((id) =>
+            savedTasks.some((task) => task.id === id && !task.completed),
+          ),
+        );
 
       if (result.status === 'outdated') {
         setNotice(
@@ -322,6 +382,12 @@ export function AssignmentMicrotasks({
       if (requestVersion.current !== version) return;
 
       if (
+        error instanceof MicrotaskGenerationError &&
+        error.code === 'ai_disabled'
+      ) {
+        // Turned off on another device since this one last checked.
+        setAiDisabled(true);
+      } else if (
         error instanceof MicrotaskGenerationError &&
         error.code === 'estimate_required'
       ) {
@@ -471,14 +537,22 @@ export function AssignmentMicrotasks({
                 No microtasks available yet.
               </Text>
 
-              {!hasSavedEstimate && !assignment.completed && (
+              {aiDisabled && !assignment.completed && (
+                <Text style={styles.messageText}>
+                  AI features are turned off in Settings, so RISE won’t
+                  create microtasks.
+                </Text>
+              )}
+
+              {!aiDisabled && !hasSavedEstimate && !assignment.completed && (
                 <Text style={styles.messageText}>
                   A saved assignment time estimate is needed before
                   creating microtasks.
                 </Text>
               )}
 
-              {hasSavedEstimate &&
+              {!aiDisabled &&
+                hasSavedEstimate &&
                 !assignment.completed &&
                 notice !== '' && (
                   <Pressable
@@ -553,14 +627,15 @@ export function AssignmentMicrotasks({
                         : 'Marks this task complete'
                     }
                     accessibilityState={{
+                      // A completed assignment's tasks can still be unchecked.
                       disabled:
                         updatingTaskId !== null ||
-                        assignment.completed,
+                        (assignment.completed && !task.completed),
                       busy: isUpdating,
                     }}
                     disabled={
                       updatingTaskId !== null ||
-                      assignment.completed
+                      (assignment.completed && !task.completed)
                     }
                     hitSlop={8}
                     onPress={() => {

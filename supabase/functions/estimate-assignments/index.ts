@@ -15,6 +15,8 @@ import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@0.134.0/helpers/zod';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { z } from 'npm:zod@4.6.7';
 
+import { AI_DISABLED_CODE, AI_DISABLED_MESSAGE, isAiDisabled } from '../_shared/aiPreference.ts';
+
 import {
   ASSIGNMENT_KINDS,
   buildEstimatePrompt,
@@ -23,6 +25,7 @@ import {
   readEstimates,
   type AssignmentToEstimate,
 } from './estimateRequest.ts';
+import { withAttachmentText } from '../_shared/attachmentText.ts';
 
 // Cheap and quick, and plenty for sizing up an assignment.
 const MODEL = 'claude-haiku-5-5';
@@ -57,6 +60,7 @@ type AssignmentRow = {
   id: string;
   title: string;
   description: string | null;
+  attachment_text: string | null;
   courses: { name: string; code: string | null } | null;
 };
 
@@ -107,10 +111,14 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Sign in to RISE first.' }, 401);
     }
 
+    if (await isAiDisabled(supabase, userData.user.id)) {
+      return jsonResponse({ error: AI_DISABLED_MESSAGE, code: AI_DISABLED_CODE }, 403);
+    }
+
     // Soonest due first, so what's coming up gets a real estimate first.
     const { data, error } = await supabase
       .from('assignments')
-      .select('id, title, description, courses(name, code)')
+      .select('id, title, description, attachment_text, courses(name, code)')
       .is('estimated_minutes', null)
       .is('removed_at', null)
       .eq('completed', false)
@@ -126,19 +134,24 @@ Deno.serve(async (req) => {
       return jsonResponse({ estimated: 0, remaining: false });
     }
 
+    // The instructions include any read from attached files (#200).
+    const instructions = new Map(
+      batch.map((row) => [row.id, withAttachmentText(row.description, row.attachment_text)]),
+    );
+
     const estimates = readEstimates(
       await askClaude(
         new Anthropic({ apiKey }),
         batch.map((row) => ({
           id: row.id,
           title: row.title,
-          description: row.description,
+          description: instructions.get(row.id) ?? null,
           courseName: row.courses?.name ?? null,
           courseCode: row.courses?.code ?? null,
         })),
       ),
       batch.map((row) => row.id),
-      batch.filter((row) => isTitleOnly(row.description)).map((row) => row.id),
+      batch.filter((row) => isTitleOnly(instructions.get(row.id) ?? null)).map((row) => row.id),
     );
 
     const estimatedAt = new Date().toISOString();

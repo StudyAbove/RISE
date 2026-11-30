@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Get Rise Canvas Sync</title>
+  <meta name="description" content="Download the Rise Canvas Sync extension and add it to Chrome in about two minutes.">
+  <link rel="icon" href="assets/icon-32.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar__inner">
+      <span class="brand"><img src="assets/rise-logo.png" alt="" width="28" height="28">Rise</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap hero__inner">
+        <div class="hero__text">
+          <p class="eyebrow">Rise Canvas Sync · version {{VERSION}}</p>
+          <h1>Your Canvas due dates, <span class="accent">in your planner.</span></h1>
+          <p class="lead">
+            Add the Rise extension to Chrome on your computer and your Canvas classes,
+            assignments and due dates sync into the Rise app automatically.
+          </p>
+
+          <p class="device-warning" id="device-warning" hidden></p>
+
+          <a class="download" id="download" href="rise-canvas-sync.zip" download>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Download the extension
+          </a>
+          <p class="fineprint">Free · Takes about 2 minutes · Works in Chrome, Edge, Brave and Arc on a computer</p>
+        </div>
+
+      </div>
+    </section>
+
+    <section class="wrap notice" aria-label="Why these steps">
+      <p>
+        <strong>Why the extra steps?</strong> Rise is waiting for approval on the Chrome Web Store.
+        Until then, you add the extension yourself. You only do this once.
+      </p>
+    </section>
+
+    <section class="wrap steps" aria-labelledby="steps-title">
+      <h2 id="steps-title">Add it to Chrome</h2>
+
+      <ol class="step-list">
+        <li class="step">
+          <div class="step__text">
+            <h3>Unzip the download</h3>
+            <p>
+              Open your Downloads folder and find <code>rise-canvas-sync.zip</code>.
+              On Windows, right-click it and choose <strong>Extract All</strong>.
+              On Mac, double-click the zip file.
+            </p>
+            <p>
+              Then move the <code>rise-canvas-sync</code> folder somewhere you'll keep it, like
+              <strong>Documents</strong>. Chrome runs the extension from this folder, so if you
+              delete it, the extension stops working.
+            </p>
+          </div>
+          <div class="step__art" aria-hidden="true">
+            <div class="files">
+              <div class="file"><span class="file__icon file__icon--zip">ZIP</span>rise-canvas-sync.zip</div>
+              <span class="arrow">→</span>
+              <div class="file"><span class="file__icon file__icon--folder"></span>rise-canvas-sync</div>
+            </div>
+          </div>
+        </li>
+
+        <li class="step">
+          <div class="step__text">
+            <h3>Open the extensions page</h3>
+            <p>
+              Copy this address, paste it into Chrome's address bar and press Enter.
+              Browsers don't let websites link to this page directly.
+            </p>
+            <div class="copy-row">
+              <code class="copy-row__value" id="extensions-url">chrome://extensions</code>
+              <button class="copy-row__button" id="copy-url" type="button">Copy</button>
+            </div>
+          </div>
+          <div class="step__art" aria-hidden="true">
+            <div class="mock">
+              <div class="mock__bar"><span class="mock__dots"><i></i><i></i><i></i></span><span class="mock__url mock__url--focus" id="mock-url">chrome://extensions</span></div>
+            </div>
+          </div>
+        </li>
+
+        <li class="step">
+          <div class="step__text">
+            <h3>Turn on Developer mode</h3>
+            <p>Find the <strong>Developer mode</strong> switch in the top-right corner of the page and turn it on.</p>
+          </div>
+          <div class="step__art" aria-hidden="true">
+            <div class="mock">
+              <div class="mock__header">
+                <span class="mock__title">Extensions</span>
+                <span class="mock__dev highlight">Developer mode <span class="toggle toggle--on"></span></span>
+              </div>
+              <div class="mock__body"><div class="mock__line"></div><div class="mock__line mock__line--short"></div></div>
+            </div>
+          </div>
+        </li>
+
+        <li class="step">
+          <div class="step__text">
+            <h3>Click “Load unpacked”</h3>
+            <p>
+              A new row of buttons appears. Click <strong>Load unpacked</strong> and choose the
+              <code>rise-canvas-sync</code> folder from step 1. Select the folder itself, not a file inside it.
+            </p>
+          </div>
+          <div class="step__art" aria-hidden="true">
+            <div class="mock">
+              <div class="mock__header">
+                <span class="mock__title">Extensions</span>
+                <span class="mock__dev">Developer mode <span class="toggle toggle--on"></span></span>
+              </div>
+              <div class="mock__actions">
+                <span class="mock__button highlight">Load unpacked</span>
+                <span class="mock__button">Pack extension</span>
+                <span class="mock__button">Update</span>
+              </div>
+            </div>
+          </div>
+        </li>
+
+        <li class="step">
+          <div class="step__text">
+            <h3>Pin it and open Canvas</h3>
+            <p>
+              Click the puzzle-piece icon next to the address bar and pin <strong>Rise Canvas Sync</strong>.
+              Then open Canvas and sign in with the same email you use in the Rise app, plus the code from
+              <strong>Settings → Canvas</strong> in the app.
+            </p>
+          </div>
+          <div class="step__art" aria-hidden="true">
+            <div class="mock">
+              <div class="mock__bar">
+                <span class="mock__dots"><i></i><i></i><i></i></span>
+                <span class="mock__url">yourschool.instructure.com</span>
+                <span class="mock__pinned highlight"><img src="assets/icon-32.png" alt="" width="18" height="18"></span>
+              </div>
+              <div class="mock__body mock__body--center">
+                <span class="mock__ready">Rise Canvas Sync is <b>ready</b></span>
+              </div>
+            </div>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section class="wrap help" aria-labelledby="help-title">
+      <h2 id="help-title">Having trouble?</h2>
+
+      <details>
+        <summary>Chrome says “Manifest file is missing or unreadable”</summary>
+        <p>
+          You picked the wrong folder. Choose the <code>rise-canvas-sync</code> folder that has
+          <code>manifest.json</code> directly inside it. If you unzipped it twice, there may be a
+          folder inside a folder: pick the inner one.
+        </p>
+      </details>
+
+      <details>
+        <summary>I can't turn on Developer mode</summary>
+        <p>
+          School-managed Chromebooks and work computers often block it. Use a personal computer
+          instead. Once the extension is on the Chrome Web Store, this won't be needed.
+        </p>
+      </details>
+
+      <details>
+        <summary>How do I update to a new version?</summary>
+        <p>
+          Download the zip again, unzip it, and replace the files in your <code>rise-canvas-sync</code>
+          folder with the new ones. Then go to <code>chrome://extensions</code> and click the reload
+          arrow on the Rise Canvas Sync card. Your sign-in and settings stay the same.
+        </p>
+      </details>
+
+      <details>
+        <summary>Can I use it on my phone?</summary>
+        <p>
+          No. Browser extensions only work on a computer. Once it's set up, your classes and
+          due dates show up in the Rise app on your phone.
+        </p>
+      </details>
+
+      <details>
+        <summary>Is this safe to install?</summary>
+        <p>
+          It's the same extension Rise is submitting to the Chrome Web Store. It only reads your
+          Canvas classes and syllabi to sync them to your Rise account, and the source code is
+          <a href="https://github.com/StudyAbove/RISE/tree/main/extension">public on GitHub</a>.
+        </p>
+      </details>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">Rise is an independent app and is not affiliated with or endorsed by Instructure or Canvas.</div>
+  </footer>
+
+  <script src="site.js"></script>
+</body>
+</html>

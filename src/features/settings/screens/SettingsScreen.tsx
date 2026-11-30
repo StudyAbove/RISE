@@ -3,6 +3,7 @@ import {
   Linking,
   Modal,
   Pressable,
+  ScrollView,
   Text,
   View,
 } from 'react-native';
@@ -26,7 +27,10 @@ import {
 } from '../../../components/BackButton';
 import { CanvasSettingsRow } from '../../canvas/components/CanvasSettingsRow';
 import { NotificationSettingsRow } from '../components/NotificationSettingsRow';
+import { AnalyticsSettingsRow } from '../components/AnalyticsSettingsRow';
+import { StreakTrackingSettingsRow } from '../components/StreakTrackingSettingsRow';
 import { AccountSettingsRow } from '../components/AccountSettingsRow';
+import { AiSettingsRow } from '../components/AiSettingsRow';
 import { useNavigation } from '@react-navigation/native';
 import { requestAppTourReplay } from '../../appTour/AppTourController';
 
@@ -470,10 +474,11 @@ export function SettingsScreen() {
         />
       </View>
 
-      <View
-        style={
-          styles.content
-        }
+      <ScrollView
+        testID="settings-scroll-view"
+        style={styles.scrollView}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
       >
         <AccountSettingsRow />
 
@@ -577,7 +582,11 @@ export function SettingsScreen() {
 
         <NotificationSettingsRow />
 
+        <AiSettingsRow />
 
+        <StreakTrackingSettingsRow />
+
+        <AnalyticsSettingsRow />
 
         <Pressable
           style={({
@@ -635,7 +644,7 @@ export function SettingsScreen() {
             Get to know RISE again.
           </Text>
         </View>
-      </View>
+      </ScrollView>
 
       <CalendarConnectionModal
         visible={
