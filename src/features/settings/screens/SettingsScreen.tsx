@@ -28,6 +28,7 @@ import { CanvasSettingsRow } from '../../canvas/components/CanvasSettingsRow';
 import { NotificationSettingsRow } from '../components/NotificationSettingsRow';
 import { StreakTrackingSettingsRow } from '../components/StreakTrackingSettingsRow';
 import { AccountSettingsRow } from '../components/AccountSettingsRow';
+import { AiSettingsRow } from '../components/AiSettingsRow';
 import { useNavigation } from '@react-navigation/native';
 import { requestAppTourReplay } from '../../appTour/AppTourController';
 
@@ -577,6 +578,8 @@ export function SettingsScreen() {
         </View>
 
         <NotificationSettingsRow />
+
+        <AiSettingsRow />
 
         <StreakTrackingSettingsRow />
 

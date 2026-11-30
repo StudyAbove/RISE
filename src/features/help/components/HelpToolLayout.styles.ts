@@ -8,10 +8,25 @@ import { fonts } from '../../../theme/typography';
 const CONTENT_INSET = 37;
 const BACK_BUTTON_INSET = 19;
 
+// Same size and softness as the hills on the Streak page.
+const HILLS_HEIGHT = 140;
+
 export const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: colors.warmCream,
+  },
+  scroll: {
+    flex: 1,
+  },
+  hills: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: HILLS_HEIGHT,
+    opacity: 0.6,
   },
   content: {
     flexGrow: 1,

@@ -1,15 +1,20 @@
-import { Image, Pressable, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, Text, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import AddIcon from '../../../../assets/icons/calendar/add.svg';
 import ChevronLeftIcon from '../../../../assets/icons/calendar/chevron-left.svg';
 import MoreIcon from '../../../../assets/icons/calendar/more.svg';
 import SearchIcon from '../../../../assets/icons/calendar/search.svg';
+import {
+  SKY_BOTTOM_BELOW_TEXT,
+  styles as tabHeaderStyles,
+} from '../../../components/TabPageHeader.styles';
+import { useCurrentDate } from '../../../hooks/useCurrentDate';
+import { HomeSkyBackdrop } from '../../home/components/HomeSkyBackdrop';
+import { getTimeOfDay } from '../../home/utils/greeting';
 import { styles } from './CalendarHeader.styles';
 import { LabelGlow } from './LabelGlow';
-
-// Figma tucks the action icons 9pt up into the bottom of the status bar area.
-const ACTION_ROW_STATUS_BAR_OVERLAP = 9;
 
 // Extends the 24pt icons' tap area to 44pt (Apple's minimum).
 const HIT_SLOP = 10;
@@ -32,7 +37,10 @@ interface CalendarHeaderProps {
   isFiltering?: boolean;
 }
 
-/** Top of the Calendar page: sun-and-hills banner, action icons, and the period label with ‹ › arrows. */
+/**
+ * Top of the Calendar page: the time-of-day sky the other tabs use, action
+ * icons, and the period label with ‹ › arrows.
+ */
 export function CalendarHeader({
   title,
   previousLabel,
@@ -45,20 +53,20 @@ export function CalendarHeader({
   isFiltering = false,
 }: CalendarHeaderProps) {
   const insets = useSafeAreaInsets();
+  const date = useCurrentDate();
+  const [textBottom, setTextBottom] = useState<number | null>(null);
+
+  // Like the other tabs, the hills end just under where their title and
+  // subtitle end, so the sky sits at the same height on every tab.
+  const handleTextLayout = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+    setTextBottom(layout.y + layout.height);
+  };
 
   return (
-    <View
-      style={[
-        styles.container,
-        { paddingTop: Math.max(insets.top - ACTION_ROW_STATUS_BAR_OVERLAP, 0) },
-      ]}
-    >
-      <Image
-        source={require('../../../../assets/rise-header.png')}
-        style={styles.hero}
-        resizeMode="stretch"
-        accessibilityIgnoresInvertColors
-      />
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      {textBottom !== null && (
+        <HomeSkyBackdrop timeOfDay={getTimeOfDay(date)} bottom={textBottom + SKY_BOTTOM_BELOW_TEXT} />
+      )}
 
       <View style={styles.actionRow}>
         <Pressable
@@ -84,35 +92,50 @@ export function CalendarHeader({
         </View>
       </View>
 
-      <View style={styles.periodRow}>
-        {/* Soft cream glow that keeps the label readable over the banner. */}
-        <View pointerEvents="none" style={styles.labelBackdrop}>
-          <LabelGlow width={252} height={82} />
+      {/* Takes up the same room as the other tabs' title and subtitle, using
+          their styles, so it grows with the text size the same way. The month
+          sits at the bottom of it. */}
+      <View style={styles.textArea} onLayout={handleTextLayout}>
+        <View
+          style={styles.textSpacer}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <Text style={tabHeaderStyles.title}>Calendar</Text>
+          <Text style={tabHeaderStyles.subtitle}>Calendar</Text>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={previousLabel}
-          hitSlop={HIT_SLOP}
-          onPress={onPrevious}
-          style={styles.arrowButton}
-        >
-          <ChevronLeftIcon width={9.9} height={13.9} />
-        </Pressable>
-        <Text accessibilityRole="header" style={styles.periodLabel}>
-          {title}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={nextLabel}
-          hitSlop={HIT_SLOP}
-          onPress={onNext}
-          style={styles.arrowButton}
-        >
-          {/* Figma draws the right arrow as the left one flipped. */}
-          <View style={styles.flipped}>
-            <ChevronLeftIcon width={9.9} height={13.9} />
+
+        <View style={styles.periodRow}>
+          {/* Soft cream glow that keeps the label readable over the sky. */}
+          <View pointerEvents="none" style={styles.labelBackdrop}>
+            <LabelGlow width={252} height={82} />
           </View>
-        </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={previousLabel}
+            hitSlop={HIT_SLOP}
+            onPress={onPrevious}
+            style={styles.arrowButton}
+          >
+            <ChevronLeftIcon width={9.9} height={13.9} />
+          </Pressable>
+          <Text accessibilityRole="header" style={styles.periodLabel}>
+            {title}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={nextLabel}
+            hitSlop={HIT_SLOP}
+            onPress={onNext}
+            style={styles.arrowButton}
+          >
+            {/* Figma draws the right arrow as the left one flipped. */}
+            <View style={styles.flipped}>
+              <ChevronLeftIcon width={9.9} height={13.9} />
+            </View>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
