@@ -98,6 +98,10 @@ describe('suggestTimes (#74)', () => {
     expect(formatDayHeading(new Date(2026, 11, 3), now)).toBe('Thursday, Dec 3');
   });
 
+  it('offers next week’s times too', () => {
+    expect(suggestTimes({ kind: 'times', slots: [slot()] }, [], now, 1)[0].start).toEqual(new Date(2026, 11, 8, 13, 0));
+  });
+
   it('ignores due dates and all-day events', () => {
     const busy = getBusyTimes([
       event(tuesdayAt(13), tuesdayAt(14), { eventType: 'assignment' }),

@@ -99,6 +99,11 @@ export const styles = StyleSheet.create({
   chipTextChosen: {
     fontFamily: fonts.body.semiBold,
   },
+  moreButton: {
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    justifyContent: 'center',
+  },
   emailCard: {
     padding: 14,
     gap: 10,

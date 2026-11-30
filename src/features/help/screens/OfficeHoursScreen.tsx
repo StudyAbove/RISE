@@ -66,6 +66,7 @@ export function OfficeHoursScreen() {
 
   // The chosen time's start, in milliseconds.
   const [chosen, setChosen] = useState<number | null>(null);
+  const [nextWeekOpen, setNextWeekOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [linkPopupOpen, setLinkPopupOpen] = useState(false);
@@ -130,7 +131,15 @@ export function OfficeHoursScreen() {
   const label = course ? courseLabel(course) : '';
   const courseColor = getCourseColor(course?.color).color;
   const mode = useMemo(() => getBookingMode(info), [info]);
-  const suggestions = useMemo(() => suggestTimes(mode, getBusyTimes(events), now), [mode, events, now]);
+  const busy = useMemo(() => getBusyTimes(events), [events]);
+  const thisWeek = useMemo(() => suggestTimes(mode, busy, now), [mode, busy, now]);
+  const nextWeek = useMemo(() => suggestTimes(mode, busy, now, 1), [mode, busy, now]);
+  // Next week shows on its own when this week has nothing free.
+  const showNextWeek = nextWeekOpen || thisWeek.length === 0;
+  const suggestions = useMemo(
+    () => (showNextWeek ? [...thisWeek, ...nextWeek] : thisWeek),
+    [showNextWeek, thisWeek, nextWeek],
+  );
   const days = useMemo(() => groupByDay(suggestions), [suggestions]);
   const chosenTime = suggestions.find((time) => time.start.getTime() === chosen) ?? null;
 
@@ -144,6 +153,7 @@ export function OfficeHoursScreen() {
     setListOpen(false);
     setInfo(null);
     setChosen(null);
+    setNextWeekOpen(false);
     setEmail(null);
     setMessage(null);
   };
@@ -242,9 +252,14 @@ export function OfficeHoursScreen() {
       <Text accessibilityRole="header" style={styles.sectionTitle}>
         {title}
       </Text>
-      {days.length === 0 ? (
-        <Text style={styles.note}>No free times this week fit around your calendar.</Text>
-      ) : (
+      {thisWeek.length === 0 && (
+        <Text style={styles.note}>
+          {nextWeek.length === 0
+            ? 'No free times in the next two weeks fit around your calendar.'
+            : 'No free times this week fit around your calendar. Here’s next week.'}
+        </Text>
+      )}
+      {days.length > 0 && (
         days.map(({ day, times }) => (
           <View key={day.getTime()} style={styles.day}>
             <Text style={styles.dayHeading}>{formatDayHeading(day, now)}</Text>
@@ -270,6 +285,11 @@ export function OfficeHoursScreen() {
             </View>
           </View>
         ))
+      )}
+      {!showNextWeek && nextWeek.length > 0 && (
+        <Pressable accessibilityRole="button" onPress={() => setNextWeekOpen(true)} style={styles.moreButton}>
+          <Text style={styles.link}>See next week</Text>
+        </Pressable>
       )}
       {chosenTime && <DayPreview time={chosenTime} events={events} label="Office hours" />}
     </>

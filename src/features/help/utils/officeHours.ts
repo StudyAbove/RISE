@@ -6,8 +6,8 @@ import type { OfficeHoursInfo, OfficeHoursSlot } from '../../../repositories/off
 /** How long the office hours event is. */
 export const MEETING_MINUTES = 30;
 
-/** How far ahead times are suggested: the coming week. */
-const DAYS_AHEAD = 7;
+/** How many days one week of suggestions covers. */
+const WEEK_DAYS = 7;
 
 /** At most this many times a day, so a free day doesn't fill the screen. */
 const MAX_PER_DAY = 8;
@@ -89,13 +89,15 @@ export function getBusyTimes(events: CalendarEvent[]): { start: Date; end: Date 
 export type Suggestion = { start: Date; end: Date };
 
 /**
- * Every free 30-minute time in the coming week, earliest first (#74): inside
- * the set office hours, or for "by appointment", weekdays between 9 and 5.
+ * Every free 30-minute time in a week, earliest first (#74): inside the set
+ * office hours, or for "by appointment", weekdays between 9 and 5. Week 0 is
+ * the coming seven days, week 1 the seven after.
  */
 export function suggestTimes(
   mode: BookingMode,
   busy: { start: Date; end: Date }[],
   now: Date,
+  week = 0,
 ): Suggestion[] {
   if (mode.kind !== 'times' && mode.kind !== 'email') return [];
 
@@ -110,7 +112,7 @@ export function suggestTimes(
 
   const suggestions: Suggestion[] = [];
 
-  for (let offset = 0; offset < DAYS_AHEAD; offset++) {
+  for (let offset = week * WEEK_DAYS; offset < (week + 1) * WEEK_DAYS; offset++) {
     const day = addDays(startOfDay(now), offset);
     const today: Suggestion[] = [];
 

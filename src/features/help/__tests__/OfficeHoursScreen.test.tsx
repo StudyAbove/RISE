@@ -195,4 +195,40 @@ describe('OfficeHoursScreen (#74)', () => {
 
     expect(await screen.findByText(/doesn’t have this class’s syllabus yet/)).toBeTruthy();
   });
+
+  it('shows next week when this week has no free time', async () => {
+    mockFetchOfficeHours.mockResolvedValue(walkIn);
+    // Busy for all of this Tuesday's office hours.
+    mockGetEvents.mockResolvedValue([
+      {
+        id: 'e1',
+        userId: 'student',
+        title: 'Club meeting',
+        startAt: new Date(2026, 11, 1, 13).toISOString(),
+        endAt: new Date(2026, 11, 1, 14).toISOString(),
+        source: 'apple',
+      },
+    ]);
+
+    await render(<OfficeHoursScreen />);
+    await chooseClass();
+
+    expect(await screen.findByText('No free times this week fit around your calendar. Here’s next week.')).toBeTruthy();
+    expect(screen.getByText('Tuesday, Dec 8')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'See next week' })).toBeNull();
+  });
+
+  it('adds next week when asked', async () => {
+    mockFetchOfficeHours.mockResolvedValue(walkIn);
+
+    await render(<OfficeHoursScreen />);
+    await chooseClass();
+
+    expect(await screen.findByText('Tomorrow, Dec 1')).toBeTruthy();
+    expect(screen.queryByText('Tuesday, Dec 8')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'See next week' }));
+
+    expect(screen.getByText('Tuesday, Dec 8')).toBeTruthy();
+  });
 });
