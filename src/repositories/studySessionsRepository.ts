@@ -80,3 +80,67 @@ export async function getTotalStudySeconds(since?: Date): Promise<number> {
 function sumFocusedSeconds(rows: { focused_seconds: number }[] | null): number {
   return (rows ?? []).reduce((total, row) => total + row.focused_seconds, 0);
 }
+
+/** A recorded session with the class it was for, for Analytics (#29). */
+export type StudySessionRecord = {
+  startedAt: Date;
+  focusedSeconds: number;
+  /** Missing when the assignment was deleted or has no class. */
+  course: { id: string; code: string | null; name: string; color: string | null } | null;
+};
+
+type StudySessionRow = {
+  started_at: string;
+  focused_seconds: number;
+  assignments: {
+    course_id: string | null;
+    courses: { name: string; code: string | null; color: string | null } | null;
+  } | null;
+};
+
+// Read up to 1,000 sessions in each request, Supabase's limit.
+const SESSIONS_PAGE_SIZE = 1000;
+
+/**
+ * Every recorded session, oldest first, each with its assignment's class
+ * (#29). Analytics totals them by week, month and class on the device.
+ */
+export async function fetchStudySessions(): Promise<StudySessionRecord[]> {
+  if (DEV_SKIP_AUTH) {
+    return [];
+  }
+
+  const rows: StudySessionRow[] = [];
+
+  while (true) {
+    const { data, error } = await supabase
+      .from('study_sessions')
+      .select('started_at, focused_seconds, assignments(course_id, courses(name, code, color))')
+      .order('started_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(rows.length, rows.length + SESSIONS_PAGE_SIZE - 1);
+
+    if (error) {
+      throw error;
+    }
+
+    const batch = (data ?? []) as unknown as StudySessionRow[];
+    rows.push(...batch);
+
+    if (batch.length < SESSIONS_PAGE_SIZE) break;
+  }
+
+  return rows.map((row) => {
+    const courseId = row.assignments?.course_id;
+    const course = row.assignments?.courses;
+
+    return {
+      startedAt: new Date(row.started_at),
+      focusedSeconds: row.focused_seconds,
+      course:
+        courseId && course
+          ? { id: courseId, code: course.code, name: course.name, color: course.color }
+          : null,
+    };
+  });
+}
