@@ -26,6 +26,7 @@ import {
 } from '../../../components/BackButton';
 import { CanvasSettingsRow } from '../../canvas/components/CanvasSettingsRow';
 import { NotificationSettingsRow } from '../components/NotificationSettingsRow';
+import { StreakTrackingSettingsRow } from '../components/StreakTrackingSettingsRow';
 import { AccountSettingsRow } from '../components/AccountSettingsRow';
 import { AiSettingsRow } from '../components/AiSettingsRow';
 import { useNavigation } from '@react-navigation/native';
@@ -580,7 +581,7 @@ export function SettingsScreen() {
 
         <AiSettingsRow />
 
-
+        <StreakTrackingSettingsRow />
 
         <Pressable
           style={({

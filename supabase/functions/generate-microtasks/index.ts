@@ -23,6 +23,7 @@ import {
   type AssignmentToBreakDown,
   type MicrotaskPlan,
 } from './microtaskRequest.ts';
+import { withAttachmentText } from '../_shared/attachmentText.ts';
 
 // Match the model used by the existing assignment-estimate function.
 // A backend environment variable can override it if the team changes models.
@@ -60,6 +61,7 @@ type AssignmentRow = {
   id: string;
   title: string;
   description: string | null;
+  attachment_text: string | null;
   completed: boolean;
   estimated_minutes: number | null;
   courses: {
@@ -206,7 +208,7 @@ Deno.serve(async (req) => {
     const { data, error } = await supabase
       .from('assignments')
       .select(
-        'id, title, description, completed, estimated_minutes, courses(name, code, sync_enabled)',
+        'id, title, description, attachment_text, completed, estimated_minutes, courses(name, code, sync_enabled)',
       )
       .eq('id', assignmentId)
       .eq('user_id', userData.user.id)
@@ -296,9 +298,11 @@ Deno.serve(async (req) => {
       }, 422);
     }
 
+    // The AI also gets any instructions read from attached files (#200).
+    // The saved plan stays tied to the Canvas description itself.
     const assignmentToBreakDown: AssignmentToBreakDown = {
       title: assignment.title,
-      description: assignment.description,
+      description: withAttachmentText(assignment.description, assignment.attachment_text),
       courseName: assignment.courses?.name ?? null,
       courseCode: assignment.courses?.code ?? null,
       estimatedMinutes: totalMinutes,
