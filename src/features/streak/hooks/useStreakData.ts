@@ -7,6 +7,7 @@ import {
   fetchAssignments,
   type Assignment,
 } from '../../../repositories/assignmentsRepository';
+import { getBadges, type Badge } from '../utils/badges';
 import { calculateStreak, type StreakSummary } from '../utils/streak';
 import { useStreakTracking } from './useStreakTracking';
 
@@ -19,10 +20,11 @@ export type StreakDataStatus = 'loading' | 'ready' | 'error' | 'signedOut';
  * the foreground on it, so newly finished or synced assignments show up.
  *
  * Nothing counts while streak tracking is turned off (#15); `trackingEnabled`
- * and `setTrackingEnabled` read and change that setting.
+ * and `setTrackingEnabled` read and change that setting. Badges (#9) still
+ * count while it's off.
  *
- * `streak` is null until the assignments have loaded. `reload` tries again
- * after an error.
+ * `streak` and `badges` are null until the assignments have loaded. `reload`
+ * tries again after an error.
  */
 export function useStreakData(now: Date) {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -80,8 +82,20 @@ export function useStreakData(now: Date) {
     [assignments, now, status, tracking.pausedPeriods],
   );
 
+  const badges = useMemo<Badge[] | null>(
+    () => (status === 'ready' ? getBadges(assignments, now) : null),
+    [assignments, now, status],
+  );
+
   // Tries loading again, e.g. from "Try again" after an error.
   const reload = useCallback(() => setReloadCount((count) => count + 1), []);
 
-  return { status, streak, reload, trackingEnabled: tracking.enabled, setTrackingEnabled };
+  return {
+    status,
+    streak,
+    badges,
+    reload,
+    trackingEnabled: tracking.enabled,
+    setTrackingEnabled,
+  };
 }

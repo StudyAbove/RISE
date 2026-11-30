@@ -82,6 +82,16 @@ function isPaused(time: Date, pausedPeriods: PausedPeriod[], now: Date) {
   );
 }
 
+/**
+ * Every assignment turned in on time, oldest first, using the same rules as
+ * the streak. Badges (#9) count these.
+ */
+export function getOnTimeSubmissions(assignments: Assignment[], now: Date): StreakAssignment[] {
+  return getStreakEvents(assignments, now)
+    .filter((event) => event.type === 'submitted')
+    .map(({ assignment, time }) => ({ assignment, completedAt: time }));
+}
+
 export function calculateStreak(
   assignments: Assignment[],
   now: Date,

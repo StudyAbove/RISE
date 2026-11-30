@@ -13,6 +13,7 @@ import { z } from 'npm:zod@4.6.7';
 
 import {
   buildMicrotaskPrompt,
+  buildTitleOnlyPlan,
   InvalidMicrotaskPlanError,
   MAX_MICROTASK_PLAN_MINUTES,
   MICROTASK_SYSTEM_PROMPT,
@@ -277,36 +278,44 @@ Deno.serve(async (req) => {
         code: 'estimate_required',
       }, 409);
     }
+
     if (totalMinutes > MAX_MICROTASK_PLAN_MINUTES) {
       return jsonResponse({
         error: 'This assignment is estimated at more than 18 hours and cannot fit into one microtask plan.',
         code: 'estimate_exceeds_plan_limit',
       }, 422);
     }
+
+    const assignmentToBreakDown: AssignmentToBreakDown = {
+      title: assignment.title,
+      description: assignment.description,
+      courseName: assignment.courses?.name ?? null,
+      courseCode: assignment.courses?.code ?? null,
+      estimatedMinutes: totalMinutes,
+    };
+
+    // Title-only assignments don't need the AI, so they don't need its key.
+    const titleOnlyPlan = buildTitleOnlyPlan(assignmentToBreakDown);
     const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
 
-    if (!apiKey || !serviceRoleKey) {
+    if (!serviceRoleKey || (!titleOnlyPlan && !apiKey)) {
       return jsonResponse({
         error: 'Microtask generation is not set up yet.',
         code: 'ai_unavailable',
       }, 503);
     }
 
-    const plan = await askClaude(
-      new Anthropic({
-        apiKey,
-        maxRetries: 0,
-        timeout: 60_000,
-      }),
-      {
-        title: assignment.title,
-        description: assignment.description,
-        courseName: assignment.courses?.name ?? null,
-        courseCode: assignment.courses?.code ?? null,
-        estimatedMinutes: totalMinutes,
-      },
-    );
+    const plan =
+      titleOnlyPlan ??
+      await askClaude(
+        new Anthropic({
+          apiKey,
+          maxRetries: 0,
+          timeout: 60_000,
+        }),
+        assignmentToBreakDown,
+      );
 
     if (plan.status === 'insufficient_information') {
       return jsonResponse({
