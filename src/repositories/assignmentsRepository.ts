@@ -1,3 +1,4 @@
+import { isCompletedOnTime } from '../features/analytics/utils/completedAssignments';
 import type { AssignmentKind } from '../features/assignments/utils/assignmentEstimate';
 import {
   removeCourseCodeSection,
@@ -273,9 +274,10 @@ export async function setAssignmentCompleted(
 }
 
 /**
- * When each completed assignment was finished, for Analytics (#29). Leaves
- * out the same assignments List does: removed from Canvas, or from classes
- * the student stopped syncing.
+ * When each assignment finished on time was completed, for Analytics' count
+ * of assignments completed (#29). Late work doesn't count (#28; see
+ * isCompletedOnTime). Leaves out the same assignments List does: removed from
+ * Canvas, or from classes the student stopped syncing.
  */
 export async function fetchCompletionDates(): Promise<Date[]> {
   const dates: Date[] = [];
@@ -284,7 +286,7 @@ export async function fetchCompletionDates(): Promise<Date[]> {
   while (true) {
     const { data, error } = await supabase
       .from('assignments')
-      .select('id, completed_at, courses(sync_enabled)')
+      .select('id, completed_at, due_at, courses(sync_enabled)')
       .eq('completed', true)
       .not('completed_at', 'is', null)
       .is('removed_at', null)
@@ -297,14 +299,18 @@ export async function fetchCompletionDates(): Promise<Date[]> {
 
     const batch = (data ?? []) as unknown as {
       completed_at: string;
+      due_at: string | null;
       courses: { sync_enabled: boolean | null } | null;
     }[];
 
     if (batch.length === 0) break;
 
     for (const row of batch) {
-      if (row.courses?.sync_enabled !== false) {
-        dates.push(new Date(row.completed_at));
+      const completedAt = new Date(row.completed_at);
+      const dueAt = row.due_at ? new Date(row.due_at) : null;
+
+      if (row.courses?.sync_enabled !== false && isCompletedOnTime({ completedAt, dueAt })) {
+        dates.push(completedAt);
       }
     }
     offset += batch.length;
