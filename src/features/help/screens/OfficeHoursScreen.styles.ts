@@ -31,7 +31,19 @@ export const styles = StyleSheet.create({
     borderColor: colors.mistGreen,
     backgroundColor: colors.softWhite,
   },
+  infoTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  // The class's own color, like on its assignment cards.
+  courseDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
   infoTitle: {
+    flexShrink: 1,
     fontFamily: fonts.heading.bold,
     fontSize: 14,
     color: colors.deepOlive,
@@ -57,17 +69,34 @@ export const styles = StyleSheet.create({
     marginTop: 20,
     marginBottom: 6,
   },
-  slot: {
-    ...fieldStyles.box,
-    justifyContent: 'center',
-    marginTop: 8,
+  day: {
+    marginTop: 10,
   },
-  slotChosen: {
+  dayHeading: {
+    fontFamily: fonts.body.semiBold,
+    fontSize: 12,
+    color: colors.mutedGrayGreen,
+    marginBottom: 6,
+  },
+  // A day's times side by side, wrapping onto more rows when they don't fit.
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  // The Figma "Slot" boxes, sized to fit a few per row.
+  chip: {
+    ...fieldStyles.box,
+    minWidth: 92,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipChosen: {
     borderColor: colors.eucalyptus,
     backgroundColor: colors.mistGreen,
   },
-  slotText: fieldStyles.value,
-  slotTextChosen: {
+  chipText: fieldStyles.value,
+  chipTextChosen: {
     fontFamily: fonts.body.semiBold,
   },
   emailCard: {

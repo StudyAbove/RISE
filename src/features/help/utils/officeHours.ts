@@ -6,11 +6,11 @@ import type { OfficeHoursInfo, OfficeHoursSlot } from '../../../repositories/off
 /** How long the office hours event is. */
 export const MEETING_MINUTES = 30;
 
-/** How far ahead times are suggested. */
-const DAYS_AHEAD = 14;
+/** How far ahead times are suggested: the coming week. */
+const DAYS_AHEAD = 7;
 
-/** How many times to offer, so the student has a real choice. */
-const MAX_SUGGESTIONS = 6;
+/** At most this many times a day, so a free day doesn't fill the screen. */
+const MAX_PER_DAY = 8;
 
 // Never suggest a time starting sooner than this, so there's time to get there.
 const MIN_NOTICE_MINUTES = 60;
@@ -89,10 +89,8 @@ export function getBusyTimes(events: CalendarEvent[]): { start: Date; end: Date 
 export type Suggestion = { start: Date; end: Date };
 
 /**
- * Free 30-minute times in the next two weeks, earliest first (#74). For set
- * office hours, the first free time in each session; for "by appointment",
- * the first free time each weekday between 9 and 5. Spreading them over
- * different days gives the student real options.
+ * Every free 30-minute time in the coming week, earliest first (#74): inside
+ * the set office hours, or for "by appointment", weekdays between 9 and 5.
  */
 export function suggestTimes(
   mode: BookingMode,
@@ -112,25 +110,44 @@ export function suggestTimes(
 
   const suggestions: Suggestion[] = [];
 
-  for (let offset = 0; offset < DAYS_AHEAD && suggestions.length < MAX_SUGGESTIONS; offset++) {
+  for (let offset = 0; offset < DAYS_AHEAD; offset++) {
     const day = addDays(startOfDay(now), offset);
+    const today: Suggestion[] = [];
 
     for (const window of windows.filter((option) => option.dayOfWeek === day.getDay())) {
       const windowEnd = atTime(day, window.end);
 
-      // Every half hour in the window, until one is free.
+      // Every half hour in the window that's free.
       for (let start = atTime(day, window.start); addMinutes(start, MEETING_MINUTES) <= windowEnd; start = addMinutes(start, MEETING_MINUTES)) {
         const end = addMinutes(start, MEETING_MINUTES);
-
-        if (start >= earliest && isFree(start, end)) {
-          suggestions.push({ start, end });
-          break;
-        }
+        if (start >= earliest && isFree(start, end)) today.push({ start, end });
       }
     }
+
+    suggestions.push(...today.sort((x, y) => x.start.getTime() - y.start.getTime()).slice(0, MAX_PER_DAY));
   }
 
-  return suggestions.sort((a, b) => a.start.getTime() - b.start.getTime()).slice(0, MAX_SUGGESTIONS);
+  return suggestions;
+}
+
+/** Suggestions grouped by day, in order, for the day headings and their chips. */
+export function groupByDay(suggestions: Suggestion[]): { day: Date; times: Suggestion[] }[] {
+  const groups: { day: Date; times: Suggestion[] }[] = [];
+
+  for (const time of suggestions) {
+    const last = groups[groups.length - 1];
+    if (last && isSameDay(last.day, time.start)) last.times.push(time);
+    else groups.push({ day: startOfDay(time.start), times: [time] });
+  }
+
+  return groups;
+}
+
+/** "Today", "Tomorrow", or "Wednesday, Dec 2", for a day heading. */
+export function formatDayHeading(day: Date, now: Date): string {
+  if (isSameDay(day, now)) return 'Today';
+  if (isSameDay(day, addDays(now, 1))) return `Tomorrow, ${format(day, 'MMM d')}`;
+  return format(day, 'EEEE, MMM d');
 }
 
 /** "Tue, Dec 1 · 1:00 – 1:30 PM", or "Today · …" / "Tomorrow · …". */

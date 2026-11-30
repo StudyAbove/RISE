@@ -102,12 +102,16 @@ describe('OfficeHoursScreen (#74)', () => {
     await render(<OfficeHoursScreen />);
     await chooseClass();
 
+    // Each day's free times sit together under its heading.
+    expect(await screen.findByText('Tomorrow, Dec 1')).toBeTruthy();
+    expect(screen.getByText('1:30 PM')).toBeTruthy();
+
     // The syllabus hours, with the Zoom link tappable.
     expect(await screen.findByText('Neal Terrell’s office hours')).toBeTruthy();
     expect(screen.getByText('Tue 1:00 – 2:00 PM')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'https://csulb.zoom.us/j/1' })).toBeTruthy();
 
-    await fireEvent.press(screen.getByRole('radio', { name: 'Tomorrow · 1:30 – 2:00 PM' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Tuesday, December 1, 1:30 – 2:00 PM' }));
 
     // The day preview shows it next to the class.
     expect(screen.getByLabelText(/Tuesday, December 1\. Office hours, 1:30 – 2:00 PM\. Also that day: CECS 448\./)).toBeTruthy();
@@ -158,7 +162,7 @@ describe('OfficeHoursScreen (#74)', () => {
     await chooseClass();
 
     expect(await screen.findByText('By appointment')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('radio', { name: 'Today · 9:00 – 9:30 AM' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Monday, November 30, 9:00 – 9:30 AM' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Write email' }));
 
     expect(screen.getByLabelText('Email message').props.value).toMatch(

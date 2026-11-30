@@ -3,8 +3,10 @@ import type { OfficeHoursInfo, OfficeHoursSlot } from '../../../../repositories/
 import {
   buildAppointmentEmail,
   formatSlot,
+  formatDayHeading,
   formatSuggestion,
   getBookingMode,
+  groupByDay,
   getBusyTimes,
   getMeetingPlace,
   suggestTimes,
@@ -68,24 +70,32 @@ describe('getBookingMode (#74)', () => {
 describe('suggestTimes (#74)', () => {
   const tuesdayAt = (hour: number, minute = 0) => new Date(2026, 11, 1, hour, minute);
 
-  it('offers the first free 30 minutes of each session, earliest first', () => {
+  it('offers every free 30 minutes in the coming week, earliest first', () => {
     const times = suggestTimes({ kind: 'times', slots: [slot()] }, [], now);
 
-    expect(times[0]).toEqual({ start: tuesdayAt(13), end: tuesdayAt(13, 30) });
-    // Two weeks of Tuesdays.
-    expect(times).toHaveLength(2);
+    expect(times).toEqual([
+      { start: tuesdayAt(13), end: tuesdayAt(13, 30) },
+      { start: tuesdayAt(13, 30), end: tuesdayAt(14) },
+    ]);
   });
 
   it('works around the student’s calendar', () => {
     const busy = getBusyTimes([event(tuesdayAt(12, 30), tuesdayAt(13, 15))]);
 
-    expect(suggestTimes({ kind: 'times', slots: [slot()] }, busy, now)[0].start).toEqual(tuesdayAt(13, 30));
+    expect(suggestTimes({ kind: 'times', slots: [slot()] }, busy, now).map(({ start }) => start)).toEqual([
+      tuesdayAt(13, 30),
+    ]);
   });
 
-  it('skips a session with no free time', () => {
-    const busy = getBusyTimes([event(tuesdayAt(13), tuesdayAt(14))]);
+  it('groups the times by day for the headings', () => {
+    const times = suggestTimes({ kind: 'times', slots: [slot({ dayOfWeek: 1, start: '09:00', end: '10:00' }), slot()] }, [], now);
+    const days = groupByDay(times);
 
-    expect(suggestTimes({ kind: 'times', slots: [slot()] }, busy, now)[0].start).toEqual(new Date(2026, 11, 8, 13, 0));
+    expect(days.map(({ day, times: dayTimes }) => [formatDayHeading(day, now), dayTimes.length])).toEqual([
+      ['Today', 2],
+      ['Tomorrow, Dec 1', 2],
+    ]);
+    expect(formatDayHeading(new Date(2026, 11, 3), now)).toBe('Thursday, Dec 3');
   });
 
   it('ignores due dates and all-day events', () => {
@@ -103,13 +113,13 @@ describe('suggestTimes (#74)', () => {
     expect(times[0].start).toEqual(new Date(2026, 10, 30, 9, 0));
   });
 
-  it('offers weekday times between 9 and 5 for appointments, one a day', () => {
-    const times = suggestTimes({ kind: 'email' }, [], now);
+  it('offers weekday times between 9 and 5 for appointments, up to 8 a day', () => {
+    const days = groupByDay(suggestTimes({ kind: 'email' }, [], now));
 
-    expect(times).toHaveLength(6);
-    expect(times.every(({ start }) => start.getDay() >= 1 && start.getDay() <= 5)).toBe(true);
-    expect(times[0].start).toEqual(new Date(2026, 10, 30, 9, 0));
-    expect(times[1].start).toEqual(tuesdayAt(9));
+    // Monday to Friday this week.
+    expect(days).toHaveLength(5);
+    expect(days.every(({ times }) => times.length === 8)).toBe(true);
+    expect(days[0].times[0].start).toEqual(new Date(2026, 10, 30, 9, 0));
   });
 
   it('suggests nothing for a booking page or no office hours', () => {

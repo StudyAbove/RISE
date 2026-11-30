@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import { addDays } from 'date-fns';
+import { addDays, format } from 'date-fns';
 
 import type { CalendarEvent } from '../../../models/CalendarEvent';
 import { fetchCanvasCourses, type CanvasCourse } from '../../../repositories/canvasRepository';
 import { getCalendarEventsInRange } from '../../../repositories/calendarEventsRepository';
 import { fetchOfficeHours, type OfficeHoursInfo } from '../../../repositories/officeHoursRepository';
 import { colors } from '../../../theme/colors';
+import { getCourseColor } from '../../../theme/courseColors';
 import { createCalendarEventWithSync } from '../../calendar/services/calendarEventSyncService';
 import { BookingRequiredModal } from '../components/BookingRequiredModal';
 import { DayPreview } from '../components/DayPreview';
@@ -15,11 +16,14 @@ import { HelpToolLayout } from '../components/HelpToolLayout';
 import { SelectField } from '../components/SelectField';
 import {
   buildAppointmentEmail,
+  formatDayHeading,
+  formatRange,
   formatSlot,
   formatSuggestion,
   getBookingMode,
   getBusyTimes,
   getMeetingPlace,
+  groupByDay,
   suggestTimes,
 } from '../utils/officeHours';
 import { styles } from './OfficeHoursScreen.styles';
@@ -60,6 +64,7 @@ export function OfficeHoursScreen() {
   const [status, setStatus] = useState<LoadStatus>('idle');
   const [reloadCount, setReloadCount] = useState(0);
 
+  // The chosen time's start, in milliseconds.
   const [chosen, setChosen] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -123,9 +128,11 @@ export function OfficeHoursScreen() {
 
   const course = courses.find((option) => option.id === courseId) ?? null;
   const label = course ? courseLabel(course) : '';
+  const courseColor = getCourseColor(course?.color).color;
   const mode = useMemo(() => getBookingMode(info), [info]);
   const suggestions = useMemo(() => suggestTimes(mode, getBusyTimes(events), now), [mode, events, now]);
-  const chosenTime = chosen === null ? null : suggestions[chosen] ?? null;
+  const days = useMemo(() => groupByDay(suggestions), [suggestions]);
+  const chosenTime = suggestions.find((time) => time.start.getTime() === chosen) ?? null;
 
   const classOptions = useMemo(
     () => courses.map((option) => ({ value: option.id, label: courseLabel(option) })),
@@ -141,8 +148,8 @@ export function OfficeHoursScreen() {
     setMessage(null);
   };
 
-  const chooseTime = (index: number) => {
-    setChosen(index);
+  const chooseTime = (start: Date) => {
+    setChosen(start.getTime());
     setEmail(null);
     setMessage(null);
   };
@@ -203,9 +210,12 @@ export function OfficeHoursScreen() {
 
     return (
       <View style={styles.infoCard}>
-        <Text style={styles.infoTitle}>
-          {info?.professorName ? `${info.professorName}’s office hours` : 'Office hours'}
-        </Text>
+        <View style={styles.infoTitleRow}>
+          <View style={[styles.courseDot, { backgroundColor: courseColor }]} />
+          <Text style={styles.infoTitle}>
+            {info?.professorName ? `${info.professorName}’s office hours` : 'Office hours'}
+          </Text>
+        </View>
         {info?.slots.map((slot, index) => (
           <Text key={index} style={styles.infoText}>
             {formatSlot(slot)}
@@ -232,21 +242,33 @@ export function OfficeHoursScreen() {
       <Text accessibilityRole="header" style={styles.sectionTitle}>
         {title}
       </Text>
-      {suggestions.length === 0 ? (
-        <Text style={styles.note}>No free times in the next two weeks fit around your calendar.</Text>
+      {days.length === 0 ? (
+        <Text style={styles.note}>No free times this week fit around your calendar.</Text>
       ) : (
-        suggestions.map((time, index) => (
-          <Pressable
-            key={time.start.getTime()}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: chosen === index }}
-            onPress={() => chooseTime(index)}
-            style={({ pressed }) => [styles.slot, chosen === index && styles.slotChosen, pressed && styles.pressed]}
-          >
-            <Text style={[styles.slotText, chosen === index && styles.slotTextChosen]}>
-              {formatSuggestion(time, now)}
-            </Text>
-          </Pressable>
+        days.map(({ day, times }) => (
+          <View key={day.getTime()} style={styles.day}>
+            <Text style={styles.dayHeading}>{formatDayHeading(day, now)}</Text>
+            <View style={styles.chips}>
+              {times.map((time) => {
+                const selected = chosen === time.start.getTime();
+
+                return (
+                  <Pressable
+                    key={time.start.getTime()}
+                    accessibilityRole="radio"
+                    accessibilityLabel={`${format(time.start, 'EEEE, MMMM d')}, ${formatRange(time.start, time.end)}`}
+                    accessibilityState={{ selected }}
+                    onPress={() => chooseTime(time.start)}
+                    style={({ pressed }) => [styles.chip, selected && styles.chipChosen, pressed && styles.pressed]}
+                  >
+                    <Text style={[styles.chipText, selected && styles.chipTextChosen]}>
+                      {format(time.start, 'h:mm a')}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
         ))
       )}
       {chosenTime && <DayPreview time={chosenTime} events={events} label="Office hours" />}
@@ -254,7 +276,7 @@ export function OfficeHoursScreen() {
   );
 
   return (
-    <HelpToolLayout title="Book office hours" subtitle="Pick your class, then choose a time that works.">
+    <HelpToolLayout hills title="Book office hours" subtitle="Pick your class, then choose a time that works.">
       <View style={styles.form}>
         <SelectField
           label="Class"
@@ -339,7 +361,10 @@ export function OfficeHoursScreen() {
       {status === 'ready' && mode.kind === 'email' && (
         <View style={styles.section}>
           <View style={styles.infoCard}>
-            <Text style={styles.infoTitle}>By appointment</Text>
+            <View style={styles.infoTitleRow}>
+              <View style={[styles.courseDot, { backgroundColor: courseColor }]} />
+              <Text style={styles.infoTitle}>By appointment</Text>
+            </View>
             <Text style={styles.infoText}>
               {info?.professorName ?? 'Your professor'} meets by appointment. Pick a time you’re free, and RISE
               will write an email asking for it.
