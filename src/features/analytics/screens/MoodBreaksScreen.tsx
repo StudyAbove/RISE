@@ -1,3 +1,4 @@
+import { BreakMoodInsight } from '../components/BreakMoodInsight';
 import { useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -85,6 +86,13 @@ export function MoodBreaksScreen({ route }: Props) {
       </View>
 
       <BreakTypesCard types={breaks?.byType ?? null} change={breaks?.change ?? null} />
+
+      <BreakMoodInsight
+        period={period}
+        now={now}
+        sessions={breakSessions}
+        checkIns={moodCheckIns}
+      />
     </ScrollView>
   );
 }

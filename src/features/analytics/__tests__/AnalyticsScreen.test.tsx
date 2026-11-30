@@ -132,20 +132,33 @@ describe('AnalyticsScreen (#29)', () => {
     expect(await screen.findByText('November 2026')).toBeOnTheScreen();
   });
 
-  it('shows the Break tracker on the Mood trends card, and opens Moods & Breaks', async () => {
+  it('opens Moods & Breaks from the separate Mood trends card', async () => {
     await renderAnalytics();
 
-    const card = await screen.findByRole('button', {
-      name:
-        'Mood & Break Trends. Monday: 1 out of 10, Tuesday: no check-in, Wednesday: 8 out of 10, Thursday: no check-in, ' +
-        'Friday: no check-in, Saturday: no check-in, Sunday: no check-in. ' +
-        'Total break time, 20m, −67% from last week. Total breaks, 2',
+    await fireEvent.press(
+      await screen.findByRole('button', { name: /^Mood trends\./ }),
+    );
+
+    expect(
+      await screen.findByRole('header', { name: 'Moods & Breaks' }),
+    ).toBeOnTheScreen();
+    expect(
+      await screen.findByLabelText('Short Walk, 15m'),
+    ).toBeOnTheScreen();
+  });
+
+  it('shows break totals separately and opens Study Time from that card', async () => {
+    await renderAnalytics();
+
+    const summary = await screen.findByRole('button', {
+      name: /^Total break time, 20m\. Total breaks, 2\. −67% from last week$/,
     });
 
-    await fireEvent.press(card);
+    await fireEvent.press(summary);
 
-    expect(await screen.findByRole('header', { name: 'Moods & Breaks' })).toBeOnTheScreen();
-    expect(await screen.findByLabelText('Short Walk, 15m')).toBeOnTheScreen();
+    expect(
+      await screen.findByRole('header', { name: 'Study Time' }),
+    ).toBeOnTheScreen();
   });
 
   it('shows empty charts with nothing recorded', async () => {

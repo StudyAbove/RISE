@@ -57,6 +57,24 @@ type BreakRow = {
 // The break_sessions table, in memory.
 const mockBreakRows: BreakRow[] = [];
 
+const mockBreakStorage = new Map<string, string>();
+
+jest.mock('expo-sqlite/kv-store', () => ({
+  __esModule: true,
+  default: {
+    getItemSync: jest.fn(
+      (key: string) => mockBreakStorage.get(key) ?? null,
+    ),
+    setItemSync: jest.fn((key: string, value: string) => {
+      mockBreakStorage.set(key, value);
+    }),
+  },
+}));
+
+beforeEach(() => {
+  mockBreakStorage.clear();
+});
+
 jest.mock('../../../lib/supabase', () => {
   function selectQuery(table: string) {
     let since: string | null = null;
@@ -241,11 +259,11 @@ describe('taking a break shows up on Analytics (#29, #69)', () => {
     await press('Open Analytics');
     expect(
       await screen.findByRole('button', {
-        name: /Total break time, 30m, \+30m from last week\. Total breaks, 3$/,
+        name: /^Total break time, 30m\. Total breaks, 3\. \+30m from last week$/,
       }),
     ).toBeOnTheScreen();
 
-    await fireEvent.press(screen.getByRole('button', { name: /Total breaks, 3$/ }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Mood trends\./ }));
     expect(await screen.findByLabelText('Stretching, 15m')).toBeOnTheScreen();
     expect(screen.getByLabelText('Short Walk, 10m')).toBeOnTheScreen();
     expect(screen.getByLabelText('Hydration, 5m')).toBeOnTheScreen();

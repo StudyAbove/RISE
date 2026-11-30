@@ -11,61 +11,86 @@ import { BreakStat } from './BreakStat';
 import { TrendUpIcon } from './BreakIcons';
 import { describeMoodPoints, MoodChart } from './MoodChart';
 
-/**
- * Mood trends with the Break tracker under it, on one card (#29). Tapping it
- * opens Moods & Breaks.
- */
+type Props = {
+  moodPoints: MoodPoint[] | null;
+  breaks: BreakSummary | null;
+  onPress: () => void;
+  onBreakPress?: () => void;
+};
+
+/** Separate mood and break-summary cards, as shown in Analytics Figma. */
 export function MoodAndBreaksCard({
   moodPoints,
   breaks,
   onPress,
-}: {
-  moodPoints: MoodPoint[] | null;
-  /** null while loading or when it couldn't load. */
-  breaks: BreakSummary | null;
-  onPress: () => void;
-}) {
-  const breakTime = breaks === null ? null : formatStudyTime(breaks.totalSeconds);
+  onBreakPress,
+}: Props) {
+  const breakTime =
+    breaks === null ? null : formatStudyTime(breaks.totalSeconds);
   const breakCount = breaks === null ? null : String(breaks.count);
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[
-        `Mood & Break Trends. ${describeMoodPoints(moodPoints)}`,
-        `Total break time, ${breakTime ?? 'not available'}${breaks?.change ? `, ${breaks.change.text}` : ''}`,
-        `Total breaks, ${breakCount ?? 'not available'}`,
-      ].join('. ')}
-      accessibilityHint="Opens Moods and Breaks"
-      onPress={onPress}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-    >
-      <View style={styles.titleRow}>
-        <Text style={styles.title}>Mood & Break Trends</Text>
-        <ChevronRightIcon width={22} height={22} />
-      </View>
+    <View style={styles.group}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Mood trends. ${describeMoodPoints(moodPoints)}`}
+        accessibilityHint="Opens Mood and Breaks"
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.card,
+          pressed && styles.pressed,
+        ]}
+      >
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>Mood trends</Text>
+          <ChevronRightIcon width={18} height={18} />
+        </View>
 
-      <MoodChart points={moodPoints} />
+        <MoodChart points={moodPoints} />
+      </Pressable>
 
-      <View style={styles.divider} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[
+          `Total break time, ${breakTime ?? 'not available'}`,
+          `Total breaks, ${breakCount ?? 'not available'}`,
+          breaks?.change?.text,
+        ].filter(Boolean).join('. ')}
+        accessibilityHint="Opens Study Time"
+        onPress={onBreakPress ?? onPress}
+        style={({ pressed }) => [
+          styles.card,
+          styles.summaryCard,
+          pressed && styles.pressed,
+        ]}
+      >
+        <View style={styles.breaks}>
+          <BreakStat
+            icon={<ClockIcon width={26} height={26} />}
+            value={breakTime}
+            label="Total Break Time"
+            change={breaks?.change}
+          />
+          <BreakStat
+            icon={<TrendUpIcon />}
+            value={breakCount}
+            label="Total Breaks"
+          />
+        </View>
 
-      <View style={styles.breaks}>
-        <BreakStat
-          icon={<ClockIcon width={26} height={26} />}
-          value={breakTime}
-          label="Total Break Time"
-          change={breaks?.change}
-        />
-        <BreakStat icon={<TrendUpIcon />} value={breakCount} label="Total Breaks" />
-      </View>
-    </Pressable>
+        <ChevronRightIcon width={18} height={18} />
+      </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    padding: 20,
+  group: {
     gap: 16,
+  },
+  card: {
+    padding: 16,
+    gap: 12,
     borderRadius: 16,
     borderWidth: 1.5,
     borderColor: colors.mistGreen,
@@ -78,17 +103,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
   },
   title: {
     ...textStyles.sectionTitle,
     color: colors.deepOlive,
+    flexShrink: 1,
   },
-  divider: {
-    height: 1,
-    backgroundColor: colors.mistGreen,
+  summaryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   breaks: {
+    flex: 1,
     flexDirection: 'row',
-    gap: 16,
+    gap: 12,
   },
 });
