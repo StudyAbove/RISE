@@ -1,6 +1,7 @@
 import {
   flushPendingBreakSessions,
   queueBreakSession,
+  resolveQueueUserId,
 } from './pendingBreakSessions';
 import { DEV_SKIP_AUTH } from '../lib/devFlags';
 import { supabase } from '../lib/supabase';
@@ -61,11 +62,8 @@ export async function recordBreakSession(
   // Opening and immediately leaving a break adds no recorded time.
   if (seconds < 1) return false;
 
-  const { data, error } = await supabase.auth.getSession();
-
-  if (error) throw error;
-
-  const userId = data.session?.user.id;
+  // Works without service, even after the login token has expired.
+  const userId = await resolveQueueUserId();
   if (!userId) return false;
 
   // Persist before uploading, so a network failure cannot lose this break.

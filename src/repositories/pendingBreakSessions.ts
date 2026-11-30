@@ -1,3 +1,4 @@
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import Storage from 'expo-sqlite/kv-store';
 
 import { DEV_SKIP_AUTH } from '../lib/devFlags';
@@ -14,6 +15,49 @@ export type PendingBreakRow = {
 };
 
 const activeUploads = new Map<string, Promise<number>>();
+
+const LAST_USER_KEY = 'rise:pending-breaks:last-user:v1';
+
+/** Best effort: failing to remember must not block saving or uploading. */
+function rememberUser(userId: string | null): void {
+  try {
+    if (Storage.getItemSync(LAST_USER_KEY) === userId) return;
+
+    if (userId) {
+      Storage.setItemSync(LAST_USER_KEY, userId);
+    } else {
+      Storage.removeItemSync(LAST_USER_KEY);
+    }
+  } catch (error) {
+    console.log('Could not remember the signed-in account:', error);
+  }
+}
+
+/**
+ * The account a new break should be queued for. Login tokens expire after
+ * about an hour and cannot renew without service, so an offline renewal
+ * failure falls back to the last account confirmed online. Supabase keeps
+ * the login saved in that case and only signs out when renewal is refused,
+ * so uploads still wait until the account is verified again.
+ */
+export async function resolveQueueUserId(): Promise<string | null> {
+  const { data, error } = await supabase.auth.getSession();
+  const userId = data.session?.user.id ?? null;
+
+  if (userId) {
+    rememberUser(userId);
+    return userId;
+  }
+
+  if (error && isAuthRetryableFetchError(error)) {
+    return Storage.getItemSync(LAST_USER_KEY);
+  }
+
+  // Signed out, or the login was refused: never queue under a stale account.
+  rememberUser(null);
+  if (error) throw error;
+  return null;
+}
 
 function storageKey(userId: string): string {
   return `rise:pending-breaks:v1:${userId}`;
@@ -227,6 +271,8 @@ export async function flushPendingBreakSessions(): Promise<number> {
   const userId = data.session?.user.id;
 
   if (error || !userId) return 0;
+
+  rememberUser(userId);
 
   const existing = activeUploads.get(userId);
   if (existing) return existing;
