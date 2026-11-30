@@ -46,7 +46,9 @@ function StatCard({ value, label }: { value: number; label: string }) {
 export function StreakScreen() {
   const insets = useSafeAreaInsets();
   const now = useCurrentDate();
-  const { status, streak, badges, reload } = useStreakData(now);
+  const { status, streak, badges, reload, trackingEnabled, setTrackingEnabled } =
+    useStreakData(now);
+  const paused = !trackingEnabled;
 
   return (
     <View style={styles.screen}>
@@ -111,7 +113,26 @@ export function StreakScreen() {
             <Text style={styles.streakCount}>
               {streak.current} {streak.current === 1 ? 'day' : 'days'}
             </Text>
-            <Text style={styles.streakCaption}>{getCaption(streak)}</Text>
+            <Text style={styles.streakCaption}>
+              {paused ? 'Paused. Your streak is safe.' : getCaption(streak)}
+            </Text>
+
+            {/* Turned off in Settings (#15): the numbers below are frozen. */}
+            {paused && (
+              <View style={styles.pausedCard} accessibilityLiveRegion="polite">
+                <Text style={styles.pausedText}>
+                  Streak tracking is paused. Nothing counts while it’s off.
+                </Text>
+
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setTrackingEnabled(true)}
+                  style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
+                >
+                  <Text style={styles.retryText}>Turn back on</Text>
+                </Pressable>
+              </View>
+            )}
 
             <View style={styles.week}>
               <StreakWeekRow week={streak.week} today={now} />
@@ -130,7 +151,7 @@ export function StreakScreen() {
             )}
 
             {/* After a streak ends, encourage starting again instead (#11). */}
-            {streak.current === 0 && streak.lastBrokenStreak > 0 ? (
+            {paused ? null : streak.current === 0 && streak.lastBrokenStreak > 0 ? (
               <View style={styles.quoteCard} accessibilityLiveRegion="polite">
                 <Text style={styles.quoteText}>{getResetMessage(now)}</Text>
               </View>
