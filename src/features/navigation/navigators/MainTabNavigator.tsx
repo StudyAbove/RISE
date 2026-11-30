@@ -1,27 +1,26 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 
+import { AppTourController } from '../../appTour/AppTourController';
 import { BottomNavBar } from '../components/BottomNavBar';
 import { TabBarIcon } from '../components/TabBarIcon';
 import { MAIN_TABS } from '../config/mainTabs';
 import type { MainTabParamList } from '../types';
-import { AppTourController } from '../../appTour/AppTourController';
+import { TAB_PAGE_STACKS } from './TabPageStacks';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
 /**
- * The main section of the app, shown after sign in and onboarding.
- * Every page in here gets the bottom nav bar.
- *
- * To give a tab detail screens (e.g. assignment details), replace its
- * `component` with a native stack navigator. The nav bar keeps that tab
- * highlighted while its detail screens are open, and re-tapping the tab
- * pops back to its main page.
+ * Each tab keeps its stack and mounted screen state during this app session.
+ * The optional app tour remains available through the shared tab bar.
  */
 export function MainTabNavigator() {
   return (
     <Tab.Navigator
       initialRouteName="Home"
-      screenOptions={{ headerShown: false }}
+      screenOptions={{
+        headerShown: false,
+        popToTopOnBlur: false,
+      }}
       tabBar={(props) => (
         <>
           <BottomNavBar {...props} />
@@ -29,11 +28,11 @@ export function MainTabNavigator() {
         </>
       )}
     >
-      {MAIN_TABS.map(({ name, label, component, icon }) => (
+      {MAIN_TABS.map(({ name, label, icon }) => (
         <Tab.Screen
           key={name}
           name={name}
-          component={component}
+          component={TAB_PAGE_STACKS.get(name)!}
           options={{
             tabBarLabel: label,
             tabBarButtonTestID: `nav-tab-${name}`,
