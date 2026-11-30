@@ -19,8 +19,8 @@
 // again only when an assignment is new or changed, its class's syllabus or
 // assignments change, the day changes, or the model changes.
 //
-// Uses the ANTHROPIC_API_KEY secret when it's set (without it, every ranking
-// is estimated in code):
+// Uses the ANTHROPIC_API_KEY secret when it's set, unless the student turned
+// AI off in Settings (without either, every ranking is estimated in code):
 //   npx supabase secrets set ANTHROPIC_API_KEY=...
 
 import Anthropic from 'npm:@anthropic-ai/sdk@0.134.0';
@@ -40,6 +40,7 @@ import {
   type ClassSyllabus,
 } from './impactRequest.ts';
 import { rankByGradeImpact } from './gradeImpact.ts';
+import { isAiDisabled } from '../_shared/aiPreference.ts';
 
 // Matches the app's other AI functions. A backend environment variable can
 // override it if the team changes models.
@@ -91,9 +92,11 @@ type ClassAssignmentRow = {
   points_possible: number | null;
 };
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function readIds(body: unknown): string[] | null {
   const ids = (body as { assignmentIds?: unknown } | null)?.assignmentIds;
-  if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) return null;
+  if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string' && UUID_PATTERN.test(id))) return null;
 
   const unique = [...new Set(ids as string[])];
   if (unique.length < MIN_ASSIGNMENTS || unique.length > MAX_ASSIGNMENTS) return null;
@@ -276,8 +279,10 @@ Deno.serve(async (req) => {
       return jsonResponse({ ...rankByGradeImpact(assignments, syllabi, now, saved), saved: true });
     }
 
+    // A student who turned AI off in Settings gets the estimate in code, so
+    // nothing about their work is sent to Claude.
     let claudeRanking = null;
-    if (apiKey) {
+    if (apiKey && !(await isAiDisabled(supabase, userData.user.id))) {
       try {
         const prompt = buildImpactPrompt(assignments, syllabi, now);
         const answer = await askClaude(new Anthropic({ apiKey }), prompt);
