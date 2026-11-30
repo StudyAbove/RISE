@@ -143,9 +143,9 @@ const RiseModal = (() => {
         <h2 class="title title--start" id="rise-title">Extract Syllabus Information</h2>
         <div class="syllabus-method-options">
           <button class="button" type="button" data-action="manual">Manual Input</button>
-          <button class="button" type="button" data-action="ai" disabled>AI Extract</button>
+          <button class="button" type="button" data-action="ai">AI Extract</button>
         </div>
-        <p class="method-note" data-slot="ai-note" hidden></p>
+        <p class="method-note" data-slot="ai-note" hidden>AI functionality is turned off in the app. Manual Input is required.</p>
         <p class="error" role="alert" data-slot="method-error" hidden></p>
       </div>`,
 
@@ -502,36 +502,29 @@ const RiseModal = (() => {
   function showSyllabusMethod({ courses }) {
     const overlay = render('syllabusMethod');
     const aiButton = overlay.querySelector('[data-action="ai"]');
-    // AI Extract stays disabled until RISE confirms AI is on in Settings.
-    let aiAllowed = false;
+    // AI Extract works unless the student turned AI off in the app.
+    let aiAllowed = true;
     let prefetchStarted = false;
     let prefetchPromise;
 
-    // Faded and unclickable unless AI is confirmed on: 'off' when the student
-    // turned it off, 'unknown' when RISE couldn't check.
-    function showAiUnavailable(status) {
+    // Faded and unclickable when AI is turned off in the app.
+    function showAiOff() {
       aiAllowed = false;
       aiButton.disabled = true;
       aiButton.classList.add('button--ai-off');
       aiButton.setAttribute('aria-describedby', 'rise-ai-note');
       const note = overlay.querySelector('[data-slot="ai-note"]');
       note.id = 'rise-ai-note';
-      note.textContent = status === 'off'
-        ? 'AI is turned off in RISE Settings, so AI Extract is unavailable. Use Manual Input instead.'
-        : 'RISE couldn’t confirm AI is turned on, so AI Extract is unavailable. Use Manual Input, or reload Canvas to try again.';
       note.hidden = false;
     }
 
+    // An unknown answer leaves AI Extract on; the server still refuses AI
+    // work when the toggle is off.
     sendToRise({ type: 'aiStatus' })
       .then(({ status }) => {
-        if (status !== 'on') {
-          showAiUnavailable(status === 'off' ? 'off' : 'unknown');
-          return;
-        }
-        aiAllowed = true;
-        aiButton.disabled = false;
+        if (status === 'off') showAiOff();
       })
-      .catch(() => showAiUnavailable('unknown'));
+      .catch(() => {});
 
     function prefetchSelectedCourses() {
       if (!aiAllowed || prefetchStarted || !courses.length) return prefetchPromise;
@@ -572,9 +565,9 @@ const RiseModal = (() => {
       } catch (error) {
         manualButton.disabled = false;
         button.textContent = mode === 'manual' ? 'Manual Input' : 'AI Extract';
-        if (error.code === 'ai_disabled' || error.code === 'ai_unconfirmed') {
-          // Turned off, or couldn't be confirmed, since this screen opened.
-          showAiUnavailable(error.code === 'ai_disabled' ? 'off' : 'unknown');
+        if (error.code === 'ai_disabled') {
+          // Turned off since this screen opened.
+          showAiOff();
           return;
         }
         errorText.textContent = error.message || 'Could not open the syllabus finder.';
