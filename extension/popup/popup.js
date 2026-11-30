@@ -74,7 +74,7 @@ async function renderMissingSyllabi() {
 
     const title = document.createElement('p');
     title.className = 'missing-syllabi__title';
-    title.textContent = 'Classes without a saved syllabus';
+    title.textContent = 'Classes without a syllabus';
     const list = document.createElement('div');
     list.className = 'missing-syllabi__list';
     for (const course of courses) {
