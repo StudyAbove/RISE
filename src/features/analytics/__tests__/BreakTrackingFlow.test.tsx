@@ -259,11 +259,11 @@ describe('taking a break shows up on Analytics (#29, #69)', () => {
     await press('Open Analytics');
     expect(
       await screen.findByRole('button', {
-        name: /^Total break time, 30m\. Total breaks, 3\. \+30m from last week$/,
+        name: /Total break time, 30m, \+30m from last week\. Total breaks, 3$/,
       }),
     ).toBeOnTheScreen();
 
-    await fireEvent.press(screen.getByRole('button', { name: /^Mood trends\./ }));
+    await fireEvent.press(screen.getByRole('button', { name: /Total breaks, 3$/ }));
     expect(await screen.findByLabelText('Stretching, 15m')).toBeOnTheScreen();
     expect(screen.getByLabelText('Short Walk, 10m')).toBeOnTheScreen();
     expect(screen.getByLabelText('Hydration, 5m')).toBeOnTheScreen();

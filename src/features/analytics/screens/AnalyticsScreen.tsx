@@ -86,7 +86,6 @@ export function AnalyticsScreen() {
           moodPoints={moodPoints}
           breaks={breaks}
           onPress={() => navigation.navigate('MoodBreaks', { period })}
-          onBreakPress={() => navigation.navigate('StudyTime', { period })}
         />
       </View>
     </TabScreenScrollView>
