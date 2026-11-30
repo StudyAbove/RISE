@@ -9,6 +9,7 @@ import {
   getBookingMode,
   groupByDay,
   getBusyTimes,
+  getEventNotes,
   getMeetingPlace,
   suggestTimes,
 } from '../officeHours';
@@ -169,6 +170,15 @@ describe('office hours text (#74)', () => {
     expect(getMeetingPlace([slot({ location: 'ECS 413' })], tuesday)).toBe('ECS 413');
     expect(getMeetingPlace([slot({ bookingLink: 'https://csulb.zoom.us/j/1' })], tuesday)).toBe('https://csulb.zoom.us/j/1');
     expect(getMeetingPlace([slot()], tuesday)).toBeNull();
+  });
+
+  it('puts the professor, office, and meeting link in the event notes', () => {
+    const tuesday = new Date(2026, 11, 1, 13);
+
+    expect(
+      getEventNotes([slot({ location: 'ECS 413', bookingLink: 'https://csulb.zoom.us/j/1' })], tuesday, 'Neal Terrell'),
+    ).toBe('With Neal Terrell\nOffice: ECS 413\nMeeting link: https://csulb.zoom.us/j/1\nAdded from Book office hours in RISE.');
+    expect(getEventNotes([slot()], tuesday, null)).toBe('Added from Book office hours in RISE.');
   });
 
   it('writes a short email asking for the chosen time', () => {

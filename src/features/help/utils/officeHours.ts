@@ -209,6 +209,25 @@ export function getMeetingPlace(slots: OfficeHoursSlot[], start: Date): string |
   return slot?.location ?? slot?.bookingLink ?? null;
 }
 
+/**
+ * The office hours event's notes (#74): who it's with, the office from the
+ * syllabus, and the Zoom or meeting link, one per line.
+ */
+export function getEventNotes(slots: OfficeHoursSlot[], start: Date, professorName: string | null): string {
+  const sameDay = slots.filter((slot) => slot.dayOfWeek === start.getDay());
+  const room = (sameDay.find((slot) => slot.location) ?? slots.find((slot) => slot.location))?.location;
+  const link = (sameDay.find((slot) => slot.bookingLink) ?? slots.find((slot) => slot.bookingLink))?.bookingLink;
+
+  return [
+    professorName ? `With ${professorName}` : null,
+    room ? `Office: ${room}` : null,
+    link ? `Meeting link: ${link}` : null,
+    'Added from Book office hours in RISE.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
 /** "Professor Smith", "Professor", from "Dr. Jane Smith". */
 function greetingName(professorName: string | null) {
   const last = professorName

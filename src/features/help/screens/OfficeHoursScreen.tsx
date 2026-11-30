@@ -22,6 +22,7 @@ import {
   formatSuggestion,
   getBookingMode,
   getBusyTimes,
+  getEventNotes,
   getMeetingPlace,
   groupByDay,
   suggestTimes,
@@ -174,7 +175,6 @@ export function OfficeHoursScreen() {
     setMessage(null);
 
     const place = getMeetingPlace(mode.slots, chosenTime.start);
-    const professor = info?.professorName ? `With ${info.professorName}.` : '';
 
     try {
       const result = await createCalendarEventWithSync({
@@ -182,7 +182,7 @@ export function OfficeHoursScreen() {
         startAt: chosenTime.start.toISOString(),
         endAt: chosenTime.end.toISOString(),
         location: place ?? undefined,
-        description: [professor, 'Added from Book office hours in RISE.'].filter(Boolean).join(' '),
+        description: getEventNotes(mode.slots, chosenTime.start, info?.professorName ?? null),
       });
 
       setMessage(
