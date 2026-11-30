@@ -26,9 +26,9 @@ import {
 } from '../../../components/BackButton';
 import { CanvasSettingsRow } from '../../canvas/components/CanvasSettingsRow';
 import { NotificationSettingsRow } from '../components/NotificationSettingsRow';
+import { AnalyticsSettingsRow } from '../components/AnalyticsSettingsRow';
 import { StreakTrackingSettingsRow } from '../components/StreakTrackingSettingsRow';
 import { AccountSettingsRow } from '../components/AccountSettingsRow';
-import { AnalyticsSettingsRow } from '../components/AnalyticsSettingsRow';
 import { useNavigation } from '@react-navigation/native';
 import { requestAppTourReplay } from '../../appTour/AppTourController';
 
