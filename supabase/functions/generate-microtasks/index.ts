@@ -11,6 +11,8 @@ import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@0.134.0/helpers/zod';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { z } from 'npm:zod@4.6.7';
 
+import { AI_DISABLED_CODE, AI_DISABLED_MESSAGE, isAiDisabled } from '../_shared/aiPreference.ts';
+
 import {
   buildMicrotaskPrompt,
   buildTitleOnlyPlan,
@@ -265,6 +267,14 @@ Deno.serve(async (req) => {
         error: 'This assignment is already completed.',
         code: 'assignment_completed',
       }, 409);
+    }
+
+    // Checking a saved plan above needs no AI; making a new one does.
+    if (await isAiDisabled(supabase, userData.user.id)) {
+      return jsonResponse({
+        error: AI_DISABLED_MESSAGE,
+        code: AI_DISABLED_CODE,
+      }, 403);
     }
 
     const totalMinutes = assignment.estimated_minutes;
