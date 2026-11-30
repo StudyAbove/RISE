@@ -5,7 +5,9 @@ name: Extension download site
 
 on:
   push:
-    branches: [main]
+    # 81-control-canvas-integration deploys too, so the page is live before
+    # that branch merges. Remove it from this list once it's merged.
+    branches: [main, 81-control-canvas-integration]
     paths:
       - 'extension/**'
       - 'extension-site/**'
