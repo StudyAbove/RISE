@@ -1,14 +1,20 @@
-// Picks which of the student's due-soon assignments matters most for their
-// grades, for the Study page.
+// Ranks the student's due-soon assignments from most to least impactful on
+// their grades, for the Study page.
 //
 // POST { assignmentIds: string[] }  (3 to 25, soonest due first)
-// → { mostImpactfulId, reason, assignments: [{ id, gradingCategory,
-//     percentOfGrade, lateAdjustedPercent }] }
+// → { mostImpactfulId, reason, saved, assignments: [{ id, gradingCategory,
+//     percentOfGrade, lateAdjustedPercent }] }  (most impactful first)
 //
 // Reads each class's syllabus (grading categories and their weights, and the
 // late-work policy) and asks Claude how much of the class grade each
-// assignment is likely worth, then which one to focus on. Current grades
-// aren't in RISE yet, so they aren't considered.
+// assignment is likely worth, and to rank them. Current grades aren't in
+// RISE yet, so they aren't considered.
+//
+// The ranked list is saved in assignment_impact_rankings with a fingerprint
+// per assignment. When the student finishes some, the rest of the saved list
+// is returned in order without asking Claude (`saved: true`). Claude is asked
+// again only when an assignment is new or changed, its class's syllabus or
+// assignments change, the day changes, or the model changes.
 //
 // Needs the ANTHROPIC_API_KEY secret:
 //   npx supabase secrets set ANTHROPIC_API_KEY=...
@@ -18,18 +24,25 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import {
   buildImpactPrompt,
+  contextFingerprintSource,
   IMPACT_OUTPUT_SCHEMA,
   IMPACT_SYSTEM_PROMPT,
   MAX_ASSIGNMENTS,
   MIN_ASSIGNMENTS,
+  itemFingerprintSources,
   readImpactRanking,
+  reuseSavedRanking,
   type AssignmentToRank,
   type ClassSyllabus,
 } from './impactRequest.ts';
 
-const DEFAULT_MODEL = 'claude-opus-5-5';
-// A backend environment variable can override it if the team changes models.
-const MODEL = Deno.env.get('IMPACT_MODEL') ?? DEFAULT_MODEL;
+// Matches the app's other AI functions. A backend environment variable can
+// override it if the team changes models.
+const MODEL = Deno.env.get('IMPACT_MODEL') ?? 'claude-haiku-5-5';
+
+// Server-side fallback re-runs a declined request on another model. Haiku
+// doesn't offer it, so it's only sent for models that do.
+const SUPPORTS_FALLBACK = /^claude-(opus|fable|sonnet)-/.test(MODEL);
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -83,11 +96,14 @@ function readIds(body: unknown): string[] | null {
   return unique;
 }
 
+async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 async function askClaude(anthropic: Anthropic, prompt: string) {
-  // Fallbacks re-run a declined request on another model; only the default
-  // model is known to accept them.
   const fallback =
-    MODEL === DEFAULT_MODEL
+    SUPPORTS_FALLBACK
       ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }
       : { betas: [] };
 
@@ -126,8 +142,9 @@ Deno.serve(async (req) => {
   }
 
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
 
-  if (!apiKey) {
+  if (!apiKey || !serviceRoleKey) {
     return jsonResponse({ error: 'Ranking is not set up yet.', code: 'ai_unavailable' }, 503);
   }
 
@@ -148,7 +165,8 @@ Deno.serve(async (req) => {
   try {
     // Act as the student, so row-level security limits this to their own
     // assignments and syllabi.
-    const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+    const supabase = createClient(supabaseUrl, Deno.env.get('SUPABASE_ANON_KEY')!, {
       global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
     });
 
@@ -228,18 +246,55 @@ Deno.serve(async (req) => {
       pointsPossible: row.points_possible,
     }));
 
-    const answer = await askClaude(
-      new Anthropic({ apiKey }),
-      buildImpactPrompt(assignments, syllabi, new Date()),
+    const now = new Date();
+    const contextFingerprint = await sha256(contextFingerprintSource(MODEL, now));
+    const itemFingerprints = Object.fromEntries(
+      await Promise.all(
+        Object.entries(itemFingerprintSources(assignments, syllabi, now)).map(
+          async ([id, source]) => [id, await sha256(source)] as const,
+        ),
+      ),
     );
 
+    const { data: savedRow, error: savedError } = await supabase
+      .from('assignment_impact_rankings')
+      .select('context_fingerprint, item_fingerprints, reason, reason_assignment_id, assignments')
+      .eq('user_id', userData.user.id)
+      .maybeSingle();
+
+    if (savedError) throw savedError;
+
+    const saved = savedRow && reuseSavedRanking(savedRow, contextFingerprint, itemFingerprints);
+    if (saved) return jsonResponse({ ...saved, saved: true });
+
+    const prompt = buildImpactPrompt(assignments, syllabi, now);
+    const answer = await askClaude(new Anthropic({ apiKey }), prompt);
     const ranking = readImpactRanking(answer, assignments.map((a) => a.id));
 
     if (!ranking) {
       throw new Error('Claude returned no usable ranking');
     }
 
-    return jsonResponse(ranking);
+    // This client is backend-only. Never send its key to the mobile app.
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    const { error: saveError } = await admin.from('assignment_impact_rankings').upsert({
+      user_id: userData.user.id,
+      context_fingerprint: contextFingerprint,
+      item_fingerprints: itemFingerprints,
+      reason: ranking.reason,
+      reason_assignment_id: ranking.mostImpactfulId,
+      assignments: ranking.assignments,
+      model: MODEL,
+      updated_at: new Date().toISOString(),
+    });
+
+    // The student still gets this list; the next visit just asks again.
+    if (saveError) console.error('rank-assignment-impact could not save:', saveError);
+
+    return jsonResponse({ ...ranking, saved: false });
   } catch (error) {
     console.error('rank-assignment-impact failed:', error);
     return jsonResponse({ error: 'Something went wrong. Please try again.', code: 'ranking_failed' }, 500);

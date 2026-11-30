@@ -13,10 +13,18 @@ export type AssignmentImpact = {
 };
 
 export type ImpactRanking = {
+  /** The first of `assignments`. */
   mostImpactfulId: string;
-  /** One sentence for the student, or null when Claude gave no usable pick. */
+  /**
+   * One sentence for the student about the most impactful assignment. Null
+   * when the saved list moved on because the student finished the one Claude
+   * wrote it for; show something like "Worth about 8% of your grade" instead.
+   */
   reason: string | null;
+  /** Most to least impactful. */
   assignments: AssignmentImpact[];
+  /** True when the saved list was reused without asking Claude. */
+  saved?: boolean;
 };
 
 export type ImpactRankingErrorCode =
@@ -51,13 +59,15 @@ function isImpactRanking(data: unknown): data is ImpactRanking {
         isPercent(a.percentOfGrade) &&
         isPercent(a.lateAdjustedPercent),
     ) &&
-    ranking.assignments.some((a) => a.id === ranking.mostImpactfulId)
+    ranking.assignments[0]?.id === ranking.mostImpactfulId
   );
 }
 
 /**
- * Ask the rank-assignment-impact Edge Function which assignment matters most
- * for the student's grades, using each class's syllabus. Send IDs soonest
+ * Ask the rank-assignment-impact Edge Function to rank the student's
+ * assignments from most to least impactful on their grades, using each
+ * class's syllabus. It reuses its saved list when nothing has changed, so
+ * call it whenever the due-soon work changes. Send IDs soonest
  * due first (see getImpactCandidates); the backend reads the saved details.
  */
 export async function requestImpactRanking(assignmentIds: string[]): Promise<ImpactRanking> {

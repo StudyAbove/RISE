@@ -40,6 +40,23 @@ function CalendarIcon({ color }: { color: string }) {
   );
 }
 
+// A red warning triangle in the card's lower-left corner, under the course
+// dot, on the assignment that matters most for the student's grades (Study
+// page). It sits in the otherwise empty space below the dot, so the class
+// color stays visible and the text isn't pushed around.
+function WarningTriangle() {
+  return (
+    <Svg width={16} height={14} viewBox="0 0 18 16" accessible={false}>
+      <Path
+        d="M7.7 1.3a1.5 1.5 0 0 1 2.6 0l7 12.2A1.5 1.5 0 0 1 16 15.75H2a1.5 1.5 0 0 1-1.3-2.25z"
+        fill={statusColors.urgentRed}
+      />
+      <Rect x={8.1} y={5} width={1.8} height={5.5} rx={0.9} fill={colors.softWhite} />
+      <Rect x={8.1} y={11.8} width={1.8} height={1.8} rx={0.9} fill={colors.softWhite} />
+    </Svg>
+  );
+}
+
 // Build one card using a real assignment from Supabase.
 // Study Plan, List, and Home reuse this same component.
 //
@@ -51,12 +68,15 @@ export function AssignmentCard({
   today,
   variant = 'list',
   getAhead = false,
+  mostImpactful = false,
   completionAction,
 }: {
   assignment: Assignment;
   today: Date;
   variant?: 'list' | 'home';
   getAhead?: boolean;
+  /** Shows a red warning sign over the dot: the top-ranked assignment for grades. */
+  mostImpactful?: boolean;
   /** The swipe's action for VoiceOver, e.g. "Mark done", so no swipe is needed (#199). */
   completionAction?: { label: string; onPress: () => void };
 }) {
@@ -111,7 +131,7 @@ export function AssignmentCard({
       accessibilityLabel={
         isHome
           ? `${assignment.title}. Course: ${courseLabel}. ${getAhead ? 'Get ahead. ' : ''}${dueLabel}.`
-          : `${assignment.title}. ${priority ? `${PRIORITY_ACCESSIBILITY_LABELS[priority]}. ` : ''}Course: ${courseLabel}. ${dueLabel}. ${description}. ${completionPercent}% complete.`
+          : `${mostImpactful ? 'Most important for your grades. ' : ''}${assignment.title}. ${priority ? `${PRIORITY_ACCESSIBILITY_LABELS[priority]}. ` : ''}Course: ${courseLabel}. ${dueLabel}. ${description}. ${completionPercent}% complete.`
       }
       accessibilityHint={
         isHome
@@ -136,14 +156,22 @@ export function AssignmentCard({
         pressed && styles.pressed,
       ]}
     >
-      {/* Use the student's saved course color. */}
-      <View
-        accessible={false}
-        style={[
-          styles.courseDot,
-          { backgroundColor: assignment.courseColor },
-        ]}
-      />
+      {/* The course dot at the top (the student's saved course color), and
+          the most-impactful warning at the bottom. */}
+      <View accessible={false} style={styles.leftColumn}>
+        <View
+          style={[
+            styles.courseDot,
+            { backgroundColor: assignment.courseColor },
+          ]}
+        />
+
+        {mostImpactful && (
+          <View testID="most-impactful-warning" style={styles.warning} pointerEvents="none">
+            <WarningTriangle />
+          </View>
+        )}
+      </View>
 
       <View style={styles.cardContent}>
         <View style={styles.titleRow}>
@@ -228,15 +256,24 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderRadius: 14,
   },
+  // Runs the card's full height: dot at the top, warning at the bottom.
+  leftColumn: {
+    alignSelf: 'stretch',
+    justifyContent: 'space-between',
+    marginRight: 16,
+    paddingTop: 10,
+  },
   courseDot: {
     width: 11,
     height: 11,
     borderRadius: 6,
     borderWidth: 1.5,
     borderColor: colors.deepOlive,
-    marginRight: 16,
-    alignSelf: 'flex-start',
-    marginTop: 10,
+  },
+  // Wider than the dot, so it starts a little left of it and stays inside
+  // the card's padding.
+  warning: {
+    marginLeft: -3,
   },
   cardContent: {
     flex: 1,

@@ -26,6 +26,7 @@ import { textStyles } from '../../../theme/typography';
 import { AssignmentCard } from '../../assignments/components/AssignmentCard';
 import { SectionHeader } from '../../assignments/components/SectionHeader';
 import type { MainTabParamList } from '../../navigation/types';
+import { useMostImpactfulAssignment } from '../hooks/useMostImpactfulAssignment';
 import { getStudySections } from '../utils/studySections';
 
 type LoadStatus = 'loading' | 'ready' | 'signedOut' | 'error';
@@ -50,6 +51,14 @@ export function StudyScreen() {
     () => getStudySections(assignments, date),
     [assignments, date],
   );
+
+  // The assignment that matters most for grades gets a warning sign. Only
+  // work shown here is ranked, so the warning is always on a visible card.
+  const shownAssignments = useMemo(
+    () => [...sections.overdue, ...sections.dueToday, ...sections.upcoming],
+    [sections],
+  );
+  const mostImpactfulId = useMostImpactfulAssignment(shownAssignments, date);
 
   // Reload when the student opens this tab, pulls down, or taps Try again.
   useFocusEffect(
@@ -195,6 +204,7 @@ export function StudyScreen() {
                 key={assignment.id}
                 assignment={assignment}
                 today={date}
+                mostImpactful={assignment.id === mostImpactfulId}
               />
             ))}
           </View>
@@ -218,6 +228,7 @@ export function StudyScreen() {
                   key={assignment.id}
                   assignment={assignment}
                   today={date}
+                  mostImpactful={assignment.id === mostImpactfulId}
                 />
               ))}
             </View>
@@ -243,6 +254,7 @@ export function StudyScreen() {
                   key={assignment.id}
                   assignment={assignment}
                   today={date}
+                  mostImpactful={assignment.id === mostImpactfulId}
                 />
               ))}
             </View>
