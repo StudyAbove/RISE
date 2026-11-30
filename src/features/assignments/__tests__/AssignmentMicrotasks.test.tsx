@@ -13,7 +13,10 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 
-import type { Assignment } from '../../../repositories/assignmentsRepository';
+import {
+  setAssignmentCompleted,
+  type Assignment,
+} from '../../../repositories/assignmentsRepository';
 import {
   fetchMicrotasks,
   requestMicrotaskGeneration,
@@ -34,6 +37,10 @@ jest.mock('../../../repositories/microtasksRepository', () => ({
   MicrotaskGenerationError: class extends Error {},
 }));
 
+jest.mock('../../../repositories/assignmentsRepository', () => ({
+  setAssignmentCompleted: jest.fn(async () => undefined),
+}));
+
 jest.mock('../../settings/services/aiPreferenceService', () => ({
   loadAiDisabled: jest.fn(async () => false),
   fetchAiDisabled: jest.fn(async () => false),
@@ -44,6 +51,7 @@ const mockLoadAiDisabled = jest.mocked(loadAiDisabled);
 const mockFetchAiDisabled = jest.mocked(fetchAiDisabled);
 const mockGenerate = jest.mocked(requestMicrotaskGeneration);
 const mockSetCompleted = jest.mocked(setMicrotaskCompleted);
+const mockSetAssignmentCompleted = jest.mocked(setAssignmentCompleted);
 
 const assignment: Assignment = {
   id: 'assignment-1',
@@ -673,6 +681,43 @@ describe('AssignmentMicrotasks selection and undo', () => {
     ).toBeTruthy();
   });
 });
+describe('unchecking a task on a completed assignment', () => {
+  beforeEach(() => {
+    mockSetAssignmentCompleted.mockClear();
+  });
+
+  it('unchecks the task and reopens the assignment', async () => {
+    const onAssignmentReopened = jest.fn();
+
+    mockFetch.mockResolvedValue([savedTask({ completed: true })]);
+    mockSetCompleted.mockResolvedValueOnce(false);
+
+    await render(
+      <AssignmentMicrotasks
+        assignment={{ ...assignment, completed: true }}
+        onAssignmentReopened={onAssignmentReopened}
+      />,
+    );
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Mark Step 1 incomplete' }));
+
+    expect(mockSetCompleted).toHaveBeenCalledWith(assignment.id, 'task-1', false);
+    await waitFor(() => expect(onAssignmentReopened).toHaveBeenCalledTimes(1));
+    expect(mockSetAssignmentCompleted).toHaveBeenCalledWith(assignment.id, false);
+  });
+
+  it('leaves an open assignment alone when unchecking', async () => {
+    mockFetch.mockResolvedValue([savedTask({ completed: true })]);
+    mockSetCompleted.mockResolvedValueOnce(false);
+
+    await render(<AssignmentMicrotasks assignment={assignment} />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Mark Step 1 incomplete' }));
+
+    await waitFor(() => expect(mockSetCompleted).toHaveBeenCalled());
+    expect(mockSetAssignmentCompleted).not.toHaveBeenCalled();
+  });
+});
+
 describe('completing the assignment from its microtasks (#197)', () => {
   // The database completes the assignment; the screen just updates.
   it('updates the screen once the last task is done', async () => {

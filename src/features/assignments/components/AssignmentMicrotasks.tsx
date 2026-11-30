@@ -8,7 +8,10 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import type { Assignment } from '../../../repositories/assignmentsRepository';
+import {
+  setAssignmentCompleted,
+  type Assignment,
+} from '../../../repositories/assignmentsRepository';
 import {
   fetchMicrotasks,
   MicrotaskGenerationError,
@@ -35,6 +38,8 @@ type Props = {
   selectionOnly?: boolean;
   /** Called once the last microtask is done, which completes the assignment. */
   onAssignmentCompleted?: () => void;
+  /** Called after unchecking a task reopens a completed assignment. */
+  onAssignmentReopened?: () => void;
 };
 
 type LoadStatus = 'loading' | 'ready' | 'error';
@@ -47,6 +52,7 @@ export function AssignmentMicrotasks({
   onSelectionChange,
   selectionOnly = false,
   onAssignmentCompleted,
+  onAssignmentReopened,
 }: Props) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [tasks, setTasks] = useState<Microtask[]>([]);
@@ -292,6 +298,21 @@ export function AssignmentMicrotasks({
       setSelectedIds((previous) =>
         previous.filter((id) => id !== task.id),
       );
+
+      // A task left to do means the assignment isn't finished, so reopen it.
+      // Work actually submitted on Canvas is marked done again at the next sync.
+      if (assignment.completed) {
+        try {
+          await setAssignmentCompleted(assignment.id, false);
+          if (requestVersion.current === version) onAssignmentReopened?.();
+        } catch {
+          if (requestVersion.current === version) {
+            setCompletionError(
+              'The task is unchecked, but the assignment couldn’t be reopened. Please try again.',
+            );
+          }
+        }
+      }
     } catch {
       if (requestVersion.current !== version) return;
 
@@ -606,14 +627,15 @@ export function AssignmentMicrotasks({
                         : 'Marks this task complete'
                     }
                     accessibilityState={{
+                      // A completed assignment's tasks can still be unchecked.
                       disabled:
                         updatingTaskId !== null ||
-                        assignment.completed,
+                        (assignment.completed && !task.completed),
                       busy: isUpdating,
                     }}
                     disabled={
                       updatingTaskId !== null ||
-                      assignment.completed
+                      (assignment.completed && !task.completed)
                     }
                     hitSlop={8}
                     onPress={() => {

@@ -278,6 +278,11 @@ export function AssignmentDetailsScreen({ route, navigation }: Props) {
                 current && { ...current, completed: true, completedAt: new Date() },
               )
             }
+            onAssignmentReopened={() =>
+              setAssignment((current) =>
+                current && { ...current, completed: false, completedAt: null },
+              )
+            }
           />
           {/* Open the focus screen for this selected assignment. */}
           <Text style={styles.selectionHint}>
