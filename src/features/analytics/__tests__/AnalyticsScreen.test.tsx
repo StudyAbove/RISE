@@ -32,6 +32,12 @@ jest.mock('../../../repositories/moodCheckInsRepository', () => ({
   fetchMoodCheckIns: () => mockFetchMoodCheckIns(),
 }));
 
+const mockFetchBreakSessions = jest.fn();
+jest.mock('../../../repositories/breakSessionsRepository', () => ({
+  ...jest.requireActual('../../../repositories/breakSessionsRepository'),
+  fetchBreakSessions: () => mockFetchBreakSessions(),
+}));
+
 const bio = { id: 'bio', code: 'BIO 200', name: 'Biology', color: 'sage' };
 const hist = { id: 'hist', code: 'HIST 110', name: 'History', color: 'coral' };
 
@@ -47,9 +53,14 @@ beforeEach(() => {
     new Date(2026, 9, 21),
     new Date(2026, 10, 11),
   ]);
+  mockFetchBreakSessions.mockReset().mockResolvedValue([
+    { breakType: 'walk', startedAt: new Date(2026, 10, 2), durationSeconds: 60 * 60 },
+    { breakType: 'walk', startedAt: new Date(2026, 10, 10), durationSeconds: 15 * 60 },
+    { breakType: 'hydrate', startedAt: new Date(2026, 10, 11), durationSeconds: 5 * 60 },
+  ]);
   mockFetchMoodCheckIns.mockReset().mockResolvedValue([
     { mood: 'low', checkedInAt: new Date(2026, 10, 9, 8) },
-    { mood: 'high', checkedInAt: new Date(2026, 10, 11, 8) },
+    { mood: 'fantastic', checkedInAt: new Date(2026, 10, 11, 8) },
     { mood: 'neutral', checkedInAt: new Date(2026, 10, 11, 20) },
   ]);
 });
@@ -67,7 +78,7 @@ async function renderAnalytics() {
 }
 
 const WEEK_CARD =
-  'Assignments completed, 1, +1 from last week. Time spent studying, 5h 55m, +5h 55m from last week';
+  'Assignments completed, 1, +1 from last week. Total Study Time, 5h 55m, +5h 55m from last week';
 
 describe('AnalyticsScreen (#29)', () => {
   it("shows this week's numbers on one card, time by class and mood trends", async () => {
@@ -80,13 +91,13 @@ describe('AnalyticsScreen (#29)', () => {
     expect(screen.getByRole('tab', { name: 'Week', selected: true })).toBeOnTheScreen();
     expect(
       await screen.findByLabelText(
-        'Mood trends. Monday: Low, Tuesday: no check-in, Wednesday: High, Thursday: no check-in, ' +
+        'Mood Trends. Monday: Low, Tuesday: no check-in, Wednesday: Good, Thursday: no check-in, ' +
           'Friday: no check-in, Saturday: no check-in, Sunday: no check-in',
       ),
     ).toBeOnTheScreen();
-    expect(screen.getByText('High')).toBeOnTheScreen();
-    expect(screen.getByText('Neutral')).toBeOnTheScreen();
-    expect(screen.getByText('Low')).toBeOnTheScreen();
+    // The overview's chart is bare: no mood levels down the side.
+    expect(screen.queryByText('Fantastic')).toBeNull();
+    expect(screen.queryByText('Low')).toBeNull();
   });
 
   it('switches to Month and Total', async () => {
@@ -97,14 +108,14 @@ describe('AnalyticsScreen (#29)', () => {
     expect(screen.getByText('November 2026')).toBeOnTheScreen();
     expect(
       screen.getByRole('button', {
-        name: 'Assignments completed, 1, +1 from last month. Time spent studying, 5h 55m, +5h 55m from last month',
+        name: 'Assignments completed, 1, +1 from last month. Total Study Time, 5h 55m, +5h 55m from last month',
       }),
     ).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Total' }));
     expect(screen.getByText('All time')).toBeOnTheScreen();
     expect(
-      screen.getByRole('button', { name: 'Assignments completed, 2. Time spent studying, 6h 55m' }),
+      screen.getByRole('button', { name: 'Assignments completed, 2. Total Study Time, 6h 55m' }),
     ).toBeOnTheScreen();
     expect(screen.getByLabelText('HIST 110, 3h 10m')).toBeOnTheScreen();
   });
@@ -115,12 +126,28 @@ describe('AnalyticsScreen (#29)', () => {
 
     await fireEvent.press(await screen.findByRole('button', { name: /^Assignments completed, 1/ }));
 
-    expect(await screen.findByRole('header', { name: 'Study time' })).toBeOnTheScreen();
+    expect(await screen.findByRole('header', { name: 'Total Study Time' })).toBeOnTheScreen();
     expect(screen.getByRole('tab', { name: 'Month', selected: true })).toBeOnTheScreen();
     expect(await screen.findByText('Weekly study time')).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByText('November 2026')).toBeOnTheScreen();
+  });
+
+  it('shows the Break tracker on the Mood trends card, and opens Moods & Breaks', async () => {
+    await renderAnalytics();
+
+    const card = await screen.findByRole('button', {
+      name:
+        'Mood & Break Trends. Monday: Low, Tuesday: no check-in, Wednesday: Good, Thursday: no check-in, ' +
+        'Friday: no check-in, Saturday: no check-in, Sunday: no check-in. ' +
+        'Total break time, 20m, −67% from last week. Total breaks, 2',
+    });
+
+    await fireEvent.press(card);
+
+    expect(await screen.findByRole('header', { name: 'Moods & Breaks' })).toBeOnTheScreen();
+    expect(await screen.findByLabelText('Short Walk, 15m')).toBeOnTheScreen();
   });
 
   it('shows empty charts with nothing recorded', async () => {
@@ -130,7 +157,7 @@ describe('AnalyticsScreen (#29)', () => {
 
     expect(await screen.findByText('Study time you record in a focus session shows up here.')).toBeOnTheScreen();
     expect(screen.getByLabelText('0m total')).toBeOnTheScreen();
-    expect(await screen.findByLabelText('Mood trends. No check-ins yet')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('Mood Trends. No check-ins yet')).toBeOnTheScreen();
   });
 
   it('shows a dash when study time cannot load', async () => {
@@ -140,7 +167,7 @@ describe('AnalyticsScreen (#29)', () => {
 
     expect(
       await screen.findByRole('button', {
-        name: 'Assignments completed, 1, +1 from last week. Time spent studying, not available',
+        name: 'Assignments completed, 1, +1 from last week. Total Study Time, not available',
       }),
     ).toBeOnTheScreen();
   });

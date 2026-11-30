@@ -18,6 +18,7 @@ import type { RootStackParamList } from '../../navigation/types';
 import { useFocusCountdown } from '../../studySessions/hooks/useFocusCountdown';
 import { BREAK_CATALOG } from '../data/breakTypes';
 import { useEffect, useRef } from 'react';
+import { isBreakKind, recordBreakSession } from '../../../repositories/breakSessionsRepository';
 
 type Props = NativeStackScreenProps<
   RootStackParamList,
@@ -79,6 +80,12 @@ export function BreakSessionScreen({ route, navigation }: Props) {
       : 0;
 
   const returningRef = useRef(false);
+  const startedAtRef = useRef(new Date());
+
+  // The time actually spent on the break, for the Break tracker on
+  // Analytics (#29). Ending early records only the time taken.
+  const remainingRef = useRef(remainingSeconds);
+  remainingRef.current = remainingSeconds;
 
   useEffect(() => {
     if (!isFocused || !validBreak || !hasEnded || returningRef.current) {
@@ -86,13 +93,28 @@ export function BreakSessionScreen({ route, navigation }: Props) {
     }
 
     returningRef.current = true;
+    recordBreak(durationSeconds);
     navigation.goBack();
+    // recordBreak reads only refs and the route, which don't change.
   }, [isFocused, validBreak, hasEnded, navigation]);
+
+  function recordBreak(takenSeconds: number) {
+    const breakType = route.params.breakId;
+    if (!validBreak || !isBreakKind(breakType)) return;
+
+    recordBreakSession({
+      breakType,
+      startedAt: startedAtRef.current,
+      endedAt: new Date(),
+      durationSeconds: takenSeconds,
+    }).catch((error: Error) => console.log('Could not record the break:', error.message));
+  }
 
   function returnFromBreak() {
     if (returningRef.current) return;
 
     returningRef.current = true;
+    recordBreak(durationSeconds - remainingRef.current);
     navigation.goBack();
   }
 

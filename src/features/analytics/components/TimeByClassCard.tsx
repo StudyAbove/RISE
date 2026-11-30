@@ -34,7 +34,7 @@ export function TimeByClassCard({ classes }: { classes: ClassTime[] | null }) {
   return (
     <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.title}>
-        Time spent by class
+        Time Spent Per Class
       </Text>
 
       <View style={styles.body}>

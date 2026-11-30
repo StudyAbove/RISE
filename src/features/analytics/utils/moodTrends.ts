@@ -3,13 +3,16 @@ import { isInRange, type AnalyticsPeriod } from './analyticsPeriods';
 import { getPeriodBuckets } from './periodBuckets';
 
 export type MoodPoint = {
+  /** Under the large chart, e.g. "Mon". */
   label: string;
+  /** Under the small chart on the overview, e.g. "M". */
+  shortLabel: string;
   name: string;
-  /** Average from 0 (Low) to 2 (High), or null with no check-ins. */
+  /** Average from 0 (Low) to 3 (Fantastic), or null with no check-ins. */
   value: number | null;
 };
 
-/** The mood closest to an average, e.g. 1.6 → "high". */
+/** The mood closest to an average, e.g. 1.6 → "good". */
 export function nearestMood(value: number): Mood {
   return MOODS[Math.round(value)];
 }
@@ -29,7 +32,8 @@ export function summarizeMood(
       .map((checkIn) => MOODS.indexOf(checkIn.mood));
 
     return {
-      label: bucket.shortLabel,
+      label: bucket.label,
+      shortLabel: bucket.shortLabel,
       name: bucket.name,
       value: scores.length === 0 ? null : scores.reduce((a, b) => a + b, 0) / scores.length,
     };

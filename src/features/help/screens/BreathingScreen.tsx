@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AccessibilityInfo, Pressable, Text, View } from 'react-native';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 
 import { useReduceMotion } from '../../../hooks/useReduceMotion';
+import { recordBreakSession } from '../../../repositories/breakSessionsRepository';
 import { BreathingScene } from '../components/BreathingScene';
 import { HelpToolLayout } from '../components/HelpToolLayout';
 import { useBreathingSession, type BreathingStatus } from '../hooks/useBreathingSession';
@@ -63,6 +64,25 @@ export function BreathingScreen() {
   useEffect(() => {
     if (!isFocused) pause();
   }, [isFocused, pause]);
+
+  // Each round of breathing counts as a break on Analytics (#29), from
+  // when the sun starts rising until the breathing is done.
+  const startedAtRef = useRef<Date | null>(null);
+  useEffect(() => {
+    if (status === 'rising' && startedAtRef.current === null) {
+      startedAtRef.current = new Date();
+    } else if (status === 'done' && startedAtRef.current !== null) {
+      const startedAt = startedAtRef.current;
+      const endedAt = new Date();
+      startedAtRef.current = null;
+      recordBreakSession({
+        breakType: 'breathing',
+        startedAt,
+        endedAt,
+        durationSeconds: (endedAt.getTime() - startedAt.getTime()) / 1000,
+      }).catch((error: Error) => console.log('Could not record the break:', error.message));
+    }
+  }, [status]);
 
   // Read each new instruction aloud with VoiceOver, once per change.
   useEffect(() => {

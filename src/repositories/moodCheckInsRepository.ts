@@ -2,7 +2,7 @@ import { DEV_SKIP_AUTH } from '../lib/devFlags';
 import { supabase } from '../lib/supabase';
 
 /** How the student is feeling, from lowest to highest (#29). */
-export const MOODS = ['low', 'neutral', 'high'] as const;
+export const MOODS = ['low', 'neutral', 'good', 'fantastic'] as const;
 
 export type Mood = (typeof MOODS)[number];
 

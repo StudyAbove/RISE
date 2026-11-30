@@ -14,6 +14,8 @@ export type AnalyticsStackParamList = {
   AnalyticsOverview: undefined;
   /** Opens on the Week / Month / Total choice from the overview. */
   StudyTime: { period?: 'week' | 'month' | 'total' } | undefined;
+  /** Opens on the Week / Month / Total choice from the overview. */
+  MoodBreaks: { period?: 'week' | 'month' | 'total' } | undefined;
 };
 
 /** Top-level screens controlled by authentication and onboarding state. */

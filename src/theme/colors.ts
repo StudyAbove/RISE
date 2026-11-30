@@ -72,4 +72,7 @@ export const priorityColors = {
 export const analyticsColors = {
   insightBackground: '#E8F0E4', // "Your best day was Thursday" card
   iconCircle: '#E9ECE8', // Circle behind the clock on "Average session length"
+  moodLine: '#F2D486', // Line on "Mood trends"
+  moodDot: '#E5C45E', // Points on "Mood trends"
+  gridLine: '#E8EAE6', // Guide lines behind the large "Mood trends" chart
 } as const;

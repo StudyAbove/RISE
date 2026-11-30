@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { colors } from '../../../theme/colors';
 import { fonts } from '../../../theme/typography';
@@ -8,12 +8,14 @@ import { ANALYTICS_PERIODS, type AnalyticsPeriod } from '../utils/analyticsPerio
 export function PeriodToggle({
   value,
   onChange,
+  style,
 }: {
   value: AnalyticsPeriod;
   onChange: (period: AnalyticsPeriod) => void;
+  style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <View accessibilityRole="tablist" style={styles.track}>
+    <View accessibilityRole="tablist" style={[styles.track, style]}>
       {ANALYTICS_PERIODS.map(({ key, label }) => {
         const selected = key === value;
 

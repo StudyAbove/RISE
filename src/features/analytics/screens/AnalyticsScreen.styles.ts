@@ -9,6 +9,9 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingBottom: 36,
   },
+  periodToggle: {
+    marginTop: 25,
+  },
   periodLabel: {
     marginTop: 14,
     marginBottom: 10,

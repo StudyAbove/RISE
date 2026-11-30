@@ -107,7 +107,7 @@ export function describeChange(
   };
 }
 
-function compareStudyTime(current: number, previous: number, previousName: string): Change {
+export function compareDurations(current: number, previous: number, previousName: string): Change {
   // A percentage needs something to compare with, so the first week with
   // study time shows how much was added instead.
   if (previous === 0) {
@@ -170,7 +170,7 @@ export function summarizeAnalytics(
       String,
     ),
     studySeconds,
-    studyChange: compareStudyTime(studySeconds, sumStudySeconds(previous), previousName),
+    studyChange: compareDurations(studySeconds, sumStudySeconds(previous), previousName),
     timeByClass,
   };
 }

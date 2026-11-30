@@ -7,11 +7,12 @@ import { TabPageHeader } from '../../../components/TabPageHeader';
 import { TabScreenScrollView } from '../../../components/TabScreenScrollView';
 import { useCurrentDate } from '../../../hooks/useCurrentDate';
 import { fetchCompletionDates } from '../../../repositories/assignmentsRepository';
+import { fetchBreakSessions } from '../../../repositories/breakSessionsRepository';
 import { fetchMoodCheckIns } from '../../../repositories/moodCheckInsRepository';
 import { fetchStudySessions } from '../../../repositories/studySessionsRepository';
 import type { AnalyticsStackParamList } from '../../navigation/types';
 import { formatStudyTime } from '../../studySessions/utils/studyTime';
-import { MoodTrendsCard } from '../components/MoodTrendsCard';
+import { MoodAndBreaksCard } from '../components/MoodAndBreaksCard';
 import { PeriodToggle } from '../components/PeriodToggle';
 import { StudyOverviewCard } from '../components/StudyOverviewCard';
 import { TimeByClassCard } from '../components/TimeByClassCard';
@@ -21,6 +22,7 @@ import {
   summarizeAnalytics,
   type AnalyticsPeriod,
 } from '../utils/analyticsPeriods';
+import { summarizeBreaks } from '../utils/breakSummary';
 import { summarizeMood } from '../utils/moodTrends';
 import { styles } from './AnalyticsScreen.styles';
 
@@ -28,7 +30,8 @@ import { styles } from './AnalyticsScreen.styles';
  * Main page of the Analytics tab, from the Figma "Analytics Overview" (#29):
  * a Week / Month / Total switch, assignments completed and time spent
  * studying compared with the period before, study time by class, and mood
- * trends. Each loads on its own, so one failing still shows the others.
+ * trends with the Break tracker. Each loads on its own, so one failing
+ * still shows the others.
  */
 export function AnalyticsScreen() {
   const titleRef = useRef<Text>(null);
@@ -39,6 +42,7 @@ export function AnalyticsScreen() {
   const sessions = useDataOnFocus(fetchStudySessions, 'study time');
   const completionDates = useDataOnFocus(fetchCompletionDates, 'completed assignments');
   const moodCheckIns = useDataOnFocus(fetchMoodCheckIns, 'mood check-ins');
+  const breakSessions = useDataOnFocus(fetchBreakSessions, 'breaks');
 
   const { label } = getPeriodRange(period, now);
   const summary = useMemo(
@@ -49,6 +53,10 @@ export function AnalyticsScreen() {
     () => (moodCheckIns === null ? null : summarizeMood(period, now, moodCheckIns)),
     [period, now, moodCheckIns],
   );
+  const breaks = useMemo(
+    () => (breakSessions === null ? null : summarizeBreaks(period, now, breakSessions)),
+    [period, now, breakSessions],
+  );
 
   return (
     <TabScreenScrollView focusTargetRef={titleRef} contentContainerStyle={styles.container}>
@@ -58,7 +66,7 @@ export function AnalyticsScreen() {
         titleRef={titleRef}
       />
 
-      <PeriodToggle value={period} onChange={setPeriod} />
+      <PeriodToggle value={period} onChange={setPeriod} style={styles.periodToggle} />
       <Text style={styles.periodLabel}>{label}</Text>
 
       <View style={styles.cards}>
@@ -76,7 +84,11 @@ export function AnalyticsScreen() {
 
         <TimeByClassCard classes={sessions === null ? null : summary.timeByClass} />
 
-        <MoodTrendsCard points={moodPoints} />
+        <MoodAndBreaksCard
+          moodPoints={moodPoints}
+          breaks={breaks}
+          onPress={() => navigation.navigate('MoodBreaks', { period })}
+        />
       </View>
     </TabScreenScrollView>
   );

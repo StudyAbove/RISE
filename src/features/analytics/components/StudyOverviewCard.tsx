@@ -55,7 +55,7 @@ export function StudyOverviewCard({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${describe('Assignments completed', completed)}. ${describe('Time spent studying', studyTime)}`}
+      accessibilityLabel={`${describe('Assignments completed', completed)}. ${describe('Total Study Time', studyTime)}`}
       accessibilityHint="Opens Study time"
       onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
@@ -68,7 +68,7 @@ export function StudyOverviewCard({
       <View style={styles.divider} />
       <StatHalf
         icon={<ClockIcon width={26} height={26} />}
-        label="Time spent studying"
+        label="Total Study Time"
         stat={studyTime}
       />
       <View style={styles.chevron}>
