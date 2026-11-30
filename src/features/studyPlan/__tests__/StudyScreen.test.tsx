@@ -127,6 +127,34 @@ describe('StudyScreen', () => {
     expect(mockNavigate).toHaveBeenCalledWith('List');
   });
 
+  it('shows overall progress on work due soon', async () => {
+    mockFetchAssignments.mockResolvedValue([
+      assignment({ id: 'done', title: 'Finished Lab', dueAt: new Date(2026, 10, 10), completed: true }),
+      assignment({ id: 'todo', title: 'Essay', dueAt: new Date(2026, 10, 12) }),
+    ]);
+
+    await render(<StudyScreen />);
+
+    expect(
+      await screen.findByLabelText(
+        'Overall progress on work due soon, 50%. 1 completed, 0 in progress, 1 need to start.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('50%')).toBeTruthy();
+    expect(screen.getByText('Need to Start')).toBeTruthy();
+  });
+
+  it('hides the progress chart when nothing is due soon', async () => {
+    mockFetchAssignments.mockResolvedValue([
+      assignment({ title: 'Final Project', kind: 'project', dueAt: new Date(2026, 11, 10) }),
+    ]);
+
+    await render(<StudyScreen />);
+
+    expect(await screen.findByText('Nothing due today.')).toBeTruthy();
+    expect(screen.queryByText('Overall Progress')).toBeNull();
+  });
+
   describe('most impactful warning', () => {
     const cardFor = (title: string) =>
       screen.getByRole('button', { name: new RegExp(title) });

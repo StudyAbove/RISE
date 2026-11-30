@@ -45,12 +45,21 @@ describe('isAssignmentDueSoon', () => {
     expect(isAssignmentDueSoon(assignment({ title: 'Lab Report 3', dueAt }), now)).toBe(false);
   });
 
-  it('includes unfinished overdue work, however late', () => {
+  it('includes unfinished work overdue by up to 7 days, like Study and List', () => {
     expect(isAssignmentDueSoon(assignment({ kind: 'homework', dueAt: inDays(-1) }), now)).toBe(
       true,
     );
-    expect(isAssignmentDueSoon(assignment({ kind: 'project', dueAt: inDays(-30) }), now)).toBe(
+    expect(isAssignmentDueSoon(assignment({ kind: 'project', dueAt: inDays(-7) }), now)).toBe(
       true,
+    );
+  });
+
+  it('stops counting work overdue by more than 7 days', () => {
+    expect(
+      isAssignmentDueSoon(assignment({ kind: 'homework', dueAt: inDays(-7, -1) }), now),
+    ).toBe(false);
+    expect(isAssignmentDueSoon(assignment({ kind: 'project', dueAt: inDays(-30) }), now)).toBe(
+      false,
     );
   });
 

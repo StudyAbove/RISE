@@ -26,7 +26,9 @@ import { textStyles } from '../../../theme/typography';
 import { AssignmentCard } from '../../assignments/components/AssignmentCard';
 import { SectionHeader } from '../../assignments/components/SectionHeader';
 import type { MainTabParamList } from '../../navigation/types';
+import { StudyProgressCard } from '../components/StudyProgressCard';
 import { useMostImpactfulAssignment } from '../hooks/useMostImpactfulAssignment';
+import { getStudyProgress } from '../utils/studyProgress';
 import { getStudySections } from '../utils/studySections';
 
 type LoadStatus = 'loading' | 'ready' | 'signedOut' | 'error';
@@ -49,6 +51,12 @@ export function StudyScreen() {
 
   const sections = useMemo(
     () => getStudySections(assignments, date),
+    [assignments, date],
+  );
+
+  // Progress on everything due soon, including finished work.
+  const progress = useMemo(
+    () => getStudyProgress(assignments, date),
     [assignments, date],
   );
 
@@ -187,6 +195,13 @@ export function StudyScreen() {
             <Text style={styles.statusNote}>
               Connect and sync your Canvas courses to import assignments.
             </Text>
+          </View>
+        )}
+
+        {/* Shown once there's work due soon to measure. */}
+        {status === 'ready' && progress.total > 0 && (
+          <View style={styles.section}>
+            <StudyProgressCard progress={progress} />
           </View>
         )}
 

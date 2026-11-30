@@ -1,4 +1,7 @@
+import { addDays } from 'date-fns';
+
 import type { Assignment } from '../../../repositories/assignmentsRepository';
+import { OVERDUE_DAYS } from '../../assignments/utils/assignmentPriority';
 import {
   guessAssignmentKind,
   type AssignmentKind,
@@ -27,8 +30,10 @@ export function getDueSoonWindowMs(kind: AssignmentKind): number {
 
 /**
  * True when the assignment is due between now and its kind's window, or is
- * overdue and still unfinished. Completed work due in the window still
- * counts, so the progress chart can show it. Work with no due date doesn't.
+ * unfinished and overdue by no more than OVERDUE_DAYS (7). That's the same
+ * cutoff the Study and List pages use, so the progress chart never counts
+ * work the student can't see there. Completed work due in the window still
+ * counts, so the chart can show it. Work with no due date doesn't.
  */
 export function isAssignmentDueSoon(
   assignment: Pick<Assignment, 'dueAt' | 'completed' | 'kind' | 'title' | 'description'>,
@@ -41,7 +46,10 @@ export function isAssignmentDueSoon(
   const currentTime = now.getTime();
   if (!Number.isFinite(dueTime) || !Number.isFinite(currentTime)) return false;
 
-  if (dueTime < currentTime) return !assignment.completed;
+  if (dueTime < currentTime) {
+    // Same boundary as isPastAssignment.
+    return !assignment.completed && dueAt >= addDays(now, -OVERDUE_DAYS);
+  }
 
   const kind =
     assignment.kind ?? guessAssignmentKind(assignment.title, assignment.description);
