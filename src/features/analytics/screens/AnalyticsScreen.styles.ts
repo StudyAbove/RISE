@@ -6,4 +6,9 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingBottom: 36,
   },
+  // Assignments completed and study time, side by side like the Figma.
+  statRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
 });
