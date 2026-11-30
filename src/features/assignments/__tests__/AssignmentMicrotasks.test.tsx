@@ -32,7 +32,7 @@ jest.mock('../../../repositories/microtasksRepository', () => ({
 }));
 
 jest.mock('../../settings/services/aiPreferenceService', () => ({
-  loadAiDisabled: jest.fn(() => false),
+  loadAiDisabled: jest.fn(async () => false),
 }));
 
 const mockFetch = jest.mocked(fetchMicrotasks);
@@ -78,7 +78,7 @@ beforeEach(() => {
   mockGenerate.mockReset();
   mockSetCompleted.mockReset();
   mockSetCompleted.mockResolvedValue(false);
-  mockLoadAiDisabled.mockReturnValue(false);
+  mockLoadAiDisabled.mockResolvedValue(false);
 
   mockFetch.mockResolvedValue([]);
   mockGenerate.mockResolvedValue({
@@ -212,7 +212,7 @@ describe('AssignmentMicrotasks', () => {
   });
 
   it('does not generate tasks when AI is turned off in Settings', async () => {
-    mockLoadAiDisabled.mockReturnValue(true);
+    mockLoadAiDisabled.mockResolvedValue(true);
 
     await render(<AssignmentMicrotasks assignment={assignment} />);
 

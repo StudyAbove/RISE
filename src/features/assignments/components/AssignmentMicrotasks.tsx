@@ -52,7 +52,8 @@ export function AssignmentMicrotasks({
   const [updatingTaskId, setUpdatingTaskId] = useState<string | null>(null);
   const [completionError, setCompletionError] = useState('');
   // Turned off in Settings: saved tasks still show, new ones aren't made.
-  const [aiDisabled, setAiDisabled] = useState(loadAiDisabled);
+  // Read from this device's copy before the tasks are shown.
+  const [aiDisabled, setAiDisabled] = useState(false);
   const completionInProgress = useRef(false);
 
   // Ignore old requests after this component reloads or unmounts.
@@ -70,10 +71,13 @@ export function AssignmentMicrotasks({
       setNotice('');
       setGenerating(false);
 
-      const aiOff = loadAiDisabled();
-      setAiDisabled(aiOff);
-
       try {
+        const aiOff = await loadAiDisabled();
+
+        if (requestVersion.current !== version) return;
+
+        setAiDisabled(aiOff);
+
         const savedTasks = await fetchMicrotasks(assignment.id);
 
         if (requestVersion.current !== version) return;

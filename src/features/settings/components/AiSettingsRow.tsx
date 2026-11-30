@@ -51,9 +51,8 @@ export function AiSettingsRow() {
   const [
     aiDisabled,
     setAiDisabled,
-  ] = useState(
-    loadAiDisabled,
-  );
+  // null until this device's copy of the choice is read.
+  ] = useState<boolean | null>(null);
 
   const [
     isWarningVisible,
@@ -70,13 +69,20 @@ export function AiSettingsRow() {
     setErrorMessage,
   ] = useState('');
 
-  // The choice may have changed on another device.
+  // This device's copy first, then the profile, since the choice may have
+  // changed on another device.
   useEffect(() => {
     let active = true;
 
-    fetchAiDisabled()
-      .then((disabled) => {
-        if (active) setAiDisabled(disabled);
+    loadAiDisabled()
+      .then((disabledOnDevice) => {
+        if (!active) return;
+
+        setAiDisabled(disabledOnDevice);
+
+        return fetchAiDisabled().then((disabled) => {
+          if (active) setAiDisabled(disabled);
+        });
       })
       .catch((error) => {
         console.log(
@@ -113,7 +119,7 @@ export function AiSettingsRow() {
   }
 
   function handleToggle() {
-    if (isSaving) return;
+    if (isSaving || aiDisabled === null) return;
 
     if (aiDisabled) {
       void save(false);
@@ -156,10 +162,10 @@ export function AiSettingsRow() {
         </Text>
 
         <SettingsToggle
-          value={!aiDisabled}
+          value={aiDisabled !== true}
           onPress={handleToggle}
           label={AI_TOGGLE_LABEL}
-          disabled={isSaving}
+          disabled={isSaving || aiDisabled === null}
         />
       </View>
 

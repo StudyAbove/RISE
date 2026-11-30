@@ -30,7 +30,7 @@ function toggle() {
 describe('AiSettingsRow', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockLoadAiDisabled.mockReturnValue(false);
+    mockLoadAiDisabled.mockResolvedValue(false);
     mockFetchAiDisabled.mockResolvedValue(false);
     mockSaveAiDisabled.mockResolvedValue(undefined);
   });
@@ -82,7 +82,7 @@ describe('AiSettingsRow', () => {
   });
 
   it('turns AI back on without a warning', async () => {
-    mockLoadAiDisabled.mockReturnValue(true);
+    mockLoadAiDisabled.mockResolvedValue(true);
     mockFetchAiDisabled.mockResolvedValue(true);
 
     await render(<AiSettingsRow />);
