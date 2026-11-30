@@ -231,4 +231,18 @@ describe('OfficeHoursScreen (#74)', () => {
 
     expect(screen.getByText('Tuesday, Dec 8')).toBeTruthy();
   });
+
+  it('keeps the office hours when the same class is chosen again', async () => {
+    mockFetchOfficeHours.mockResolvedValue(walkIn);
+
+    await render(<OfficeHoursScreen />);
+    await chooseClass();
+    expect(await screen.findByText('Neal Terrell’s office hours')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Class, CECS 323' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'CECS 323' }));
+
+    expect(screen.getByText('Neal Terrell’s office hours')).toBeTruthy();
+    expect(screen.queryByText(/doesn’t have this class’s syllabus yet/)).toBeNull();
+  });
 });

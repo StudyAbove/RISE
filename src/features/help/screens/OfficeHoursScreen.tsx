@@ -149,8 +149,11 @@ export function OfficeHoursScreen() {
   );
 
   const chooseClass = (id: string) => {
-    setCourseId(id);
     setListOpen(false);
+    // The same class again keeps what's already loaded for it.
+    if (id === courseId) return;
+
+    setCourseId(id);
     setInfo(null);
     setChosen(null);
     setNextWeekOpen(false);
