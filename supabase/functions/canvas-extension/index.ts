@@ -9,6 +9,7 @@
 // multipart + x-rise-extension-action: readAssignmentFiles → { read } (#200)
 // Prototype actions require the paired extension token and save isolated test runs.
 //   (canvas data includes studentName, saved for the greeting if unset)
+// POST { action: 'aiStatus' }                       → { aiDisabled }
 // POST { action: 'disconnect' }                     → { disconnected: true }
 //
 // After pairing, the extension sends its token in the x-rise-extension-token
@@ -54,6 +55,7 @@ import {
   extractSyllabusInfo,
   extractSyllabusSources as extractSyllabusBundle,
 } from './syllabusAi.ts';
+import { AI_DISABLED_CODE, AI_DISABLED_MESSAGE, isAiDisabled } from '../_shared/aiPreference.ts';
 
 // A code stops working after this many wrong guesses.
 const MAX_PAIRING_ATTEMPTS = 5;
@@ -267,6 +269,18 @@ async function checkSyncEnabled(supabase: SupabaseClient, userId: string) {
       { error: 'Canvas sync is turned off in the Rise app.', code: 'sync_disabled' },
       403,
     );
+  }
+
+  return null;
+}
+
+/**
+ * Returns a 403 response when the student turned AI features off in the app.
+ * The extension then falls back to entering syllabus details by hand.
+ */
+async function checkAiEnabled(supabase: SupabaseClient, userId: string) {
+  if (await isAiDisabled(supabase, userId)) {
+    return jsonResponse({ error: AI_DISABLED_MESSAGE, code: AI_DISABLED_CODE }, 403);
   }
 
   return null;
@@ -618,6 +632,8 @@ async function getSyllabusReviews(
     return [];
   }
 
+  const aiDisabled = await isAiDisabled(supabase, userId);
+
   const { data: reviewState, error } = await supabase
     .from('courses')
     .select('id, canvas_course_id, syllabus_info_confirmed_at')
@@ -644,7 +660,9 @@ async function getSyllabusReviews(
         let syllabusInfo = null;
         let processingError: string | null = null;
 
-        if (syllabusText) {
+        if (syllabusText && aiDisabled) {
+          processingError = 'AI syllabus pulling is turned off in RISE Settings. Add the details below.';
+        } else if (syllabusText) {
           try {
             syllabusInfo = await extractSyllabusInfo(syllabusText, course.name);
           } catch {
@@ -1343,6 +1361,8 @@ Deno.serve(async (req) => {
       if (!tokenUser) {
         return jsonResponse({ error: 'Reconnect the extension to your Rise account.', code: 'reconnect_required' }, 401);
       }
+      const aiOffResponse = await checkAiEnabled(supabase, tokenUser.userId);
+      if (aiOffResponse) return aiOffResponse;
       if (!req.headers.get('content-type')?.includes('multipart/form-data')) {
         return jsonResponse({ error: 'Upload the document as multipart form data.' }, 400);
       }
@@ -1363,6 +1383,8 @@ Deno.serve(async (req) => {
       if (!tokenUser) {
         return jsonResponse({ error: 'Reconnect the extension to your Rise account.', code: 'reconnect_required' }, 401);
       }
+      const aiOffResponse = await checkAiEnabled(supabase, tokenUser.userId);
+      if (aiOffResponse) return aiOffResponse;
       return await readAssignmentFiles(supabase, tokenUser.userId, await req.formData());
     }
     if (documentAction === 'extractSyllabusDocument') {
@@ -1380,6 +1402,8 @@ Deno.serve(async (req) => {
           401,
         );
       }
+      const aiOffResponse = await checkAiEnabled(supabase, tokenUser.userId);
+      if (aiOffResponse) return aiOffResponse;
       return await extractSyllabusDocument(supabase, tokenUser.userId, await req.formData());
     }
     if (documentAction === 'extractSyllabusSources') {
@@ -1394,6 +1418,8 @@ Deno.serve(async (req) => {
       if (!tokenUser) {
         return jsonResponse({ error: 'Reconnect the extension to your Rise account.', code: 'reconnect_required' }, 401);
       }
+      const aiOffResponse = await checkAiEnabled(supabase, tokenUser.userId);
+      if (aiOffResponse) return aiOffResponse;
       return await extractSyllabusSources(supabase, tokenUser.userId, await req.formData());
     }
 
@@ -1404,6 +1430,8 @@ Deno.serve(async (req) => {
       if (!tokenUser) {
         return jsonResponse({ error: 'Reconnect the extension to your Rise account.', code: 'reconnect_required' }, 401);
       }
+      const aiOffResponse = await checkAiEnabled(supabase, tokenUser.userId);
+      if (aiOffResponse) return aiOffResponse;
       return await extractPrototypeText(supabase, tokenUser.userId, body);
     }
 
@@ -1429,6 +1457,8 @@ Deno.serve(async (req) => {
     }
 
     if (body?.action === 'extractSyllabusText') {
+      const aiOffResponse = await checkAiEnabled(supabase, tokenUser.userId);
+      if (aiOffResponse) return aiOffResponse;
       return await extractSyllabusText(supabase, tokenUser.userId, body);
     }
 
@@ -1442,6 +1472,11 @@ Deno.serve(async (req) => {
 
     if (body?.action === 'missingSyllabusCourses') {
       return await listMissingSyllabusCourses(supabase, tokenUser.userId);
+    }
+
+    // Lets the extension fade AI Extract when the student turned AI off.
+    if (body?.action === 'aiStatus') {
+      return jsonResponse({ aiDisabled: await isAiDisabled(supabase, tokenUser.userId) });
     }
 
     if (body?.action === 'saveCourseChoices') {
