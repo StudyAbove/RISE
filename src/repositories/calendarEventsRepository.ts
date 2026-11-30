@@ -6,6 +6,7 @@ import {
   normalizeSearchTerm,
   orderSearchResults,
 } from '../features/calendar/utils/calendarSearch';
+import { removeCourseCodeSection, removeCourseSection } from '../features/canvas/utils/courseNames';
 import { DEV_SKIP_AUTH } from '../lib/devFlags';
 import { supabase } from '../lib/supabase';
 import {
@@ -105,8 +106,9 @@ const toCalendarEvent = (
     row.course_id && row.courses
       ? {
           id: row.course_id,
-          name: row.courses.name,
-          code: row.courses.code ?? undefined,
+          // Without the section or term, e.g. "CECS 323" not "CECS 323, Fall 2026".
+          name: removeCourseSection(row.courses.name),
+          code: row.courses.code ? removeCourseCodeSection(row.courses.code) : undefined,
         }
       : undefined,
 });

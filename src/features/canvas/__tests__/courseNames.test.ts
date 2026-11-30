@@ -30,4 +30,13 @@ describe('removeCourseCodeSection', () => {
   ])('turns "%s" into "%s"', (code, cleaned) => {
     expect(removeCourseCodeSection(code)).toBe(cleaned);
   });
+
+  it('leaves out the term too', () => {
+    expect(removeCourseCodeSection('CECS 323, Fall 2026')).toBe('CECS 323');
+    expect(removeCourseSection('Fall 2026 CECS 491B Sec03')).toBe('CECS 491B');
+    expect(removeCourseSection('Senior Project (Spring 2027)')).toBe('Senior Project');
+    expect(removeCourseSection("HIST 101 - Summer '26")).toBe('HIST 101');
+    // Words that only look like a term stay.
+    expect(removeCourseSection('Falls Creek 2026 Lab')).toBe('Falls Creek 2026 Lab');
+  });
 });
