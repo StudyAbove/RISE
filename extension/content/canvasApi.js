@@ -12,6 +12,11 @@ const RiseCanvasApi = (() => {
   const MAX_DESCRIPTION_LENGTH = 5000;
   const MAX_SYLLABUS_LENGTH = 50000;
   const MAX_SYLLABUS_FILE_BYTES = 8 * 1024 * 1024;
+  const MAX_SYLLABUS_MODULE_ITEM_COUNT = 6;
+  const MAX_SYLLABUS_DOCUMENT_COUNT = 3;
+  const MAX_SYLLABUS_PAGE_TEXT = 3000;
+  const MAX_SYLLABUS_DOCUMENT_BYTES = 8 * 1024 * 1024;
+  const COURSE_INFO_FILE_NAME = /syllabus|course.?info|overview|grading|assessment|office.?hours|late.?work|attendance|class.?polic|schedule|instructor|professor|contact/i;
 
   // Files attached to an assignment's description that Rise reads (#200).
   const MAX_ASSIGNMENT_FILES = 3;
@@ -25,11 +30,11 @@ const RiseCanvasApi = (() => {
     }
   }
 
-  async function getPaged(origin, path) {
+  async function getPaged(origin, path, maxPages = MAX_PAGES) {
     const items = [];
     let url = new URL(path, origin).href;
 
-    for (let page = 0; url && page < MAX_PAGES; page++) {
+    for (let page = 0; url && page < Math.min(maxPages, MAX_PAGES); page++) {
       if (new URL(url).origin !== origin) {
         throw new Error('Canvas returned a link outside this Canvas site.');
       }
@@ -63,6 +68,29 @@ const RiseCanvasApi = (() => {
     return items;
   }
 
+  /** Lists only page summaries and stops as soon as a syllabus-titled page appears. */
+  async function findCanvasSyllabusPage(origin, coursePath, maxPages = 5) {
+    let url = new URL(`${coursePath}/pages?per_page=100`, origin).href;
+    for (let page = 0; url && page < maxPages; page++) {
+      if (new URL(url).origin !== origin) throw new Error('Canvas returned a page link outside this Canvas site.');
+      const response = await fetch(url, {
+        credentials: 'include',
+        headers: { Accept: 'application/json' },
+      });
+      if (response.status === 401) throw new CanvasSignedOutError();
+      if (!response.ok) throw new Error(`Canvas request failed (${response.status}).`);
+      const data = await response.json().catch(() => null);
+      if (!Array.isArray(data)) throw new CanvasSignedOutError();
+      const candidates = data
+        .filter((candidate) => candidate?.url && /syllabus/i.test(`${candidate.title || ''} ${candidate.url || ''}`))
+        .sort((a, b) => Number(/^syllabus$/i.test(b.title || '')) - Number(/^syllabus$/i.test(a.title || '')));
+      if (candidates.length) return candidates[0];
+      const next = (response.headers.get('Link') || '').match(/<([^>]+)>;\s*rel="next"/);
+      url = next ? new URL(next[1], origin).href : '';
+    }
+    return null;
+  }
+
   const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
   /** Assignment descriptions are HTML; Rise only needs the text. */
@@ -89,6 +117,7 @@ const RiseCanvasApi = (() => {
       credentials: 'include',
       headers: { Accept: 'application/json' },
     });
+    if (response.status === 401) throw new CanvasSignedOutError();
     if (!response.ok) throw new Error(`Canvas could not read ${label} (HTTP ${response.status}).`);
     return response.json();
   }
@@ -97,15 +126,28 @@ const RiseCanvasApi = (() => {
     return String(file.display_name || file.filename || file.name || '');
   }
 
+  function syllabusFileExtension(file) {
+    const names = [file.display_name, file.filename, file.name].filter((name) => typeof name === 'string');
+    for (const name of names) {
+      const extension = name.toLowerCase().split('.').pop();
+      if (['pdf', 'docx', 'txt'].includes(extension)) return extension;
+    }
+    return names.length ? names[0].toLowerCase().split('.').pop() : '';
+  }
+
   function supportedSyllabusFile(file, nameHint = '') {
     const name = syllabusFileName(file).toLowerCase();
-    const extension = name.split('.').pop();
-    return (/syllabus/i.test(name) || /syllabus/i.test(nameHint)) && ['pdf', 'docx', 'txt'].includes(extension);
+    return (/syllabus/i.test(name) || /syllabus/i.test(nameHint)) && supportedCourseInfoFile(file);
+  }
+
+  function supportedCourseInfoFile(file) {
+    return ['pdf', 'docx', 'txt'].includes(syllabusFileExtension(file));
   }
 
   async function downloadSyllabusFile(origin, file) {
-    const fileName = syllabusFileName(file) || `syllabus-${file.id}`;
-    const extension = fileName.toLowerCase().split('.').pop();
+    const extension = syllabusFileExtension(file);
+    const displayName = syllabusFileName(file) || `syllabus-${file.id}`;
+    const fileName = displayName.toLowerCase().endsWith(`.${extension}`) ? displayName : `${displayName}.${extension}`;
     const urlValue = file.url || file.download_url;
     if (!urlValue) throw new Error('Canvas did not provide a syllabus download link.');
     const url = new URL(urlValue, origin);
@@ -127,7 +169,266 @@ const RiseCanvasApi = (() => {
     const type = extension === 'pdf'
       ? 'application/pdf'
       : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-    return { kind: 'document', name: fileName, type, blob };
+    // Canvas sometimes labels downloads as application/octet-stream; normalize
+    // the upload MIME type so the Edge Function and OpenAI recognize the file.
+    return { kind: 'document', name: fileName, type, blob: new Blob([blob], { type }) };
+  }
+
+  function htmlToTextWithLinks(html, maxLength, baseUrl) {
+    const htmlWithInlineLinks = String(html || '').replace(
+      /<a\b([^>]*)>([\s\S]*?)<\/a>/gi,
+      (anchor, attributes, innerHtml) => {
+        const href = attributes.match(/\bhref\s*=\s*(["'])(.*?)\1/i)?.[2];
+        if (!href) return innerHtml;
+        try {
+          const target = new URL(href.replace(/&amp;/gi, '&'), baseUrl);
+          if (!['http:', 'https:'].includes(target.protocol)) return innerHtml;
+          const label = htmlToText(innerHtml, 200);
+          return `${label || 'Link'} (${target.href})`;
+        } catch {
+          return innerHtml;
+        }
+      },
+    );
+    return htmlToText(htmlWithInlineLinks, maxLength);
+  }
+
+  /** Collects syllabus material only from the selected Canvas course. */
+  async function collectSyllabusSources(origin, courseId) {
+    const coursePath = `/api/v1/courses/${encodeURIComponent(courseId)}`;
+    const sources = [];
+    const documents = [];
+    const scanWarnings = [];
+    const linkedRelevantFileIds = new Set();
+    const syllabusPageSyllabusFileIds = new Set();
+    const syllabusNamedFileIds = new Set();
+    const addCanvasFileLinks = (html, syllabusPage = false) => {
+      for (const anchor of String(html || '').matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+        const linkDetails = `${anchor[1]} ${anchor[2]}`;
+        const fileId = linkDetails.match(/\/files\/(\d+)/)?.[1];
+        if (fileId) {
+          linkedRelevantFileIds.add(fileId);
+          if (syllabusPage && /syllabus/i.test(linkDetails)) syllabusPageSyllabusFileIds.add(fileId);
+        }
+      }
+    };
+
+    // These five independent, narrowly scoped Canvas lookups run together so
+    // the scan waits for the slowest request instead of adding their times.
+    const readOptional = async (request, warning) => {
+      try {
+        return await request;
+      } catch (error) {
+        if (error instanceof CanvasSignedOutError) throw error;
+        if (warning) scanWarnings.push(warning);
+        return null;
+      }
+    };
+    const [course, frontPage, syllabusPage, modules, syllabusFiles] = await Promise.all([
+      readOptional(getCanvasObject(origin, `${coursePath}?include[]=syllabus_body`, 'course syllabus')),
+      readOptional(getCanvasObject(origin, `${coursePath}/front_page`, 'course home page'), 'The Canvas course homepage could not be read.'),
+      // Match the manual finder: Canvas search_term can omit pages/files whose
+      // title looks like a syllabus to a person, so list summaries once and
+      // filter locally without fetching unrelated page bodies.
+      readOptional(findCanvasSyllabusPage(origin, coursePath), 'The Canvas syllabus page could not be read.'),
+      // Include module item titles in this one-level listing. We only fetch
+      // the body of a page when that item's own title includes “Syllabus”.
+      readOptional(getPaged(origin, `${coursePath}/modules?include[]=items&per_page=100`, 1), 'The Canvas Syllabus module could not be read.'),
+      readOptional(getPaged(origin, `${coursePath}/files?per_page=100`, 1), 'Canvas syllabus files could not be listed.'),
+    ]);
+    const syllabusModuleItems = (modules || []).flatMap((module) =>
+      (Array.isArray(module.items) ? module.items : [])
+        .filter((item) =>
+          (item?.type === 'Page' && item.page_url && /syllabus/i.test(item.title || ''))
+          || (item?.type === 'File' && item.content_id != null && /syllabus/i.test(item.title || '')),
+        )
+        .map((item) => ({ ...item, syllabusModuleName: module.name || 'Syllabus module' })),
+    );
+    // Start these detail reads together as well; each is independent after the
+    // targeted page and module listings have returned.
+    const syllabusPageDetailPromise = syllabusPage
+      ? readOptional(getCanvasObject(
+        origin,
+        `${coursePath}/pages/${encodeURIComponent(syllabusPage.url)}`,
+        'Canvas syllabus page',
+      ))
+      : Promise.resolve(null);
+
+    if (course) {
+      addCanvasFileLinks(course.syllabus_body);
+      const text = htmlToTextWithLinks(course.syllabus_body || '', MAX_SYLLABUS_LENGTH, origin);
+      if (text.trim()) {
+        sources.push({
+          id: 'course-syllabus',
+          title: 'Course syllabus',
+          url: new URL(`/courses/${encodeURIComponent(courseId)}/assignments/syllabus`, origin).href,
+          type: 'Canvas course syllabus',
+          text,
+        });
+      }
+    }
+
+    // Canvas's course front page is a common syllabus location, even when
+    // instructors use a custom course homepage instead of the syllabus field.
+    if (frontPage) {
+      addCanvasFileLinks(frontPage.body);
+      const text = htmlToTextWithLinks(frontPage.body || '', MAX_SYLLABUS_PAGE_TEXT, origin);
+      if (text.trim()) {
+        sources.push({
+          id: 'course-front-page',
+          title: frontPage.title || 'Course home page',
+          url: new URL(`/courses/${encodeURIComponent(courseId)}/pages/front_page`, origin).href,
+          type: 'Canvas course homepage',
+          text,
+        });
+      }
+    }
+
+    // Search only syllabus-titled pages instead of retrieving every course page.
+    try {
+      if (syllabusPage) {
+        const detail = await syllabusPageDetailPromise;
+        if (!detail) throw new Error('Canvas syllabus page detail was unavailable.');
+        // Track syllabus-named attachments from this page so they rank first.
+        addCanvasFileLinks(detail.body, true);
+        const text = htmlToTextWithLinks(detail.body || '', MAX_SYLLABUS_LENGTH, origin);
+        if (text.trim()) {
+          sources.push({
+            id: `syllabus-page-${String(syllabusPage.url).slice(0, 140)}`,
+            title: detail.title || syllabusPage.title || 'Syllabus page',
+            url: new URL(`/courses/${encodeURIComponent(courseId)}/pages/${encodeURIComponent(syllabusPage.url)}`, origin).href,
+            type: 'Canvas syllabus page',
+            text,
+          });
+        }
+      }
+    } catch (error) {
+      if (error instanceof CanvasSignedOutError) throw error;
+      scanWarnings.push('The Canvas syllabus page could not be read.');
+    }
+
+    // The module listing is a one-level breadth lookup. Follow only item pages
+    // whose own titles contain “Syllabus”, including pages in other modules.
+    try {
+      const matchingItems = syllabusModuleItems.slice(0, MAX_SYLLABUS_MODULE_ITEM_COUNT);
+      if (syllabusModuleItems.length > matchingItems.length) {
+        scanWarnings.push(`Only the first ${MAX_SYLLABUS_MODULE_ITEM_COUNT} module items titled Syllabus were scanned.`);
+      }
+      const modulePages = matchingItems.filter((item) => item.type === 'Page');
+      matchingItems.filter((item) => item.type === 'File').forEach((item) => {
+        const fileId = String(item.content_id);
+        linkedRelevantFileIds.add(fileId);
+        syllabusNamedFileIds.add(fileId);
+      });
+
+      let pageCursor = 0;
+      const modulePageSources = new Array(modulePages.length);
+      const pageWorkers = Array.from({ length: Math.min(4, modulePages.length) }, async () => {
+        while (pageCursor < modulePages.length) {
+          const index = pageCursor++;
+          const item = modulePages[index];
+          try {
+            const detail = await getCanvasObject(
+              origin,
+              `${coursePath}/pages/${encodeURIComponent(item.page_url)}`,
+              'syllabus module page',
+            );
+            addCanvasFileLinks(detail.body);
+            const text = htmlToTextWithLinks(detail.body || '', MAX_SYLLABUS_PAGE_TEXT, origin);
+            if (text.trim()) {
+              modulePageSources[index] = {
+                id: `module-page-${String(item.page_url).slice(0, 140)}`,
+                title: `${item.syllabusModuleName}: ${detail.title || item.title || 'Course page'}`,
+                url: new URL(`/courses/${encodeURIComponent(courseId)}/pages/${encodeURIComponent(item.page_url)}`, origin).href,
+                type: 'Canvas page',
+                text,
+              };
+            }
+          } catch (error) {
+            if (error instanceof CanvasSignedOutError) throw error;
+            // One unavailable module item should not block the rest of the scan.
+          }
+        }
+      });
+      await Promise.all(pageWorkers);
+      sources.push(...modulePageSources.filter(Boolean));
+    } catch (error) {
+      if (error instanceof CanvasSignedOutError) throw error;
+      scanWarnings.push('Canvas module items could not be read.');
+    }
+
+    const filesById = new Map();
+    for (const file of syllabusFiles || []) {
+      if (file?.id != null) filesById.set(String(file.id), file);
+    }
+    const missingFileIds = [...new Set([
+      ...syllabusNamedFileIds,
+      ...syllabusPageSyllabusFileIds,
+      ...linkedRelevantFileIds,
+    ])].filter((id) => !filesById.has(id)).slice(0, 3);
+    const linkedFileResults = await Promise.all(missingFileIds.map((fileId) =>
+      readOptional(getCanvasObject(origin, `${coursePath}/files/${encodeURIComponent(fileId)}`, 'syllabus-linked file')),
+    ));
+    for (const file of linkedFileResults) {
+      if (file?.id != null) filesById.set(String(file.id), file);
+    }
+    /*
+     * Only documents explicitly linked from the selected course's targeted
+     * syllabus sources or named like course information are candidates. This
+     * avoids downloading unrelated PDFs throughout the course.
+     */
+    const candidateFiles = [...filesById.values()]
+      .filter((file) => supportedCourseInfoFile(file)
+        && (linkedRelevantFileIds.has(String(file.id)) || COURSE_INFO_FILE_NAME.test(syllabusFileName(file))))
+      .sort((a, b) => Number(syllabusNamedFileIds.has(String(b.id)) || syllabusPageSyllabusFileIds.has(String(b.id)))
+          - Number(syllabusNamedFileIds.has(String(a.id)) || syllabusPageSyllabusFileIds.has(String(a.id)))
+        || Number(syllabusNamedFileIds.has(String(b.id)) || syllabusPageSyllabusFileIds.has(String(b.id)) || /syllabus/i.test(syllabusFileName(b)))
+          - Number(syllabusNamedFileIds.has(String(a.id)) || syllabusPageSyllabusFileIds.has(String(a.id)) || /syllabus/i.test(syllabusFileName(a)))
+        || Number(linkedRelevantFileIds.has(String(b.id))) - Number(linkedRelevantFileIds.has(String(a.id))));
+    if (candidateFiles.length > MAX_SYLLABUS_DOCUMENT_COUNT) {
+      scanWarnings.push(`Only the ${MAX_SYLLABUS_DOCUMENT_COUNT} most relevant linked syllabus documents were scanned.`);
+    }
+    const documentsToRead = candidateFiles.slice(0, MAX_SYLLABUS_DOCUMENT_COUNT);
+    let remainingDocumentBytes = MAX_SYLLABUS_DOCUMENT_BYTES;
+    let attemptedDocumentCount = 0;
+    for (const file of documentsToRead) {
+      if (file.id == null) continue;
+      attemptedDocumentCount += 1;
+      if (attemptedDocumentCount > MAX_SYLLABUS_DOCUMENT_COUNT) break;
+      if (typeof file.size === 'number' && file.size > remainingDocumentBytes) {
+        scanWarnings.push(`Skipped “${syllabusFileName(file).slice(0, 80)}” because it exceeds the remaining document size limit.`);
+        continue;
+      }
+      try {
+        const metadata = file.url ? file : await getCanvasObject(origin, `${coursePath}/files/${encodeURIComponent(file.id)}`, 'course file');
+        const source = await downloadSyllabusFile(origin, metadata);
+        if (source.kind === 'text') {
+          const sourceId = `file-${String(file.id)}`;
+          const url = new URL(`/courses/${encodeURIComponent(courseId)}/files/${encodeURIComponent(file.id)}?wrap=1`, origin).href;
+          sources.push({ id: sourceId, title: source.name, url, type: 'Canvas text file', text: source.text });
+          continue;
+        }
+        if (source.blob.size > remainingDocumentBytes) {
+          scanWarnings.push(`Skipped “${syllabusFileName(file).slice(0, 80)}” because the combined document size limit was reached.`);
+          continue;
+        }
+        remainingDocumentBytes -= source.blob.size;
+        const sourceId = `file-${String(file.id)}`;
+        const url = new URL(`/courses/${encodeURIComponent(courseId)}/files/${encodeURIComponent(file.id)}?wrap=1`, origin).href;
+        documents.push({ id: sourceId, title: source.name, url, type: source.type, blob: source.blob });
+      } catch (error) {
+        if (error instanceof CanvasSignedOutError) throw error;
+        scanWarnings.push(`Could not read “${syllabusFileName(file).slice(0, 80)}” from Canvas.`);
+      }
+    }
+
+    return {
+      sources,
+      documents,
+      pageCount: sources.filter((source) => source.type === 'Canvas page' || source.type === 'Canvas syllabus page').length,
+      pageLimitReached: false,
+      scanWarnings,
+    };
   }
 
   /** Downloads a file linked from the page the student selected as the syllabus. */
@@ -551,10 +852,13 @@ const RiseCanvasApi = (() => {
         pointsPossible: assignment.points_possible,
         htmlUrl: assignment.html_url,
         submitted: isSubmitted(assignment.submission),
+        // When it was turned in, so on-time work isn't dated by the sync (#175).
+        submittedAt: assignment.submission?.submitted_at ?? null,
+        submissionTypes: assignment.submission_types ?? null,
         fileIds: findFileIds(assignment.description),
       })),
     };
   }
 
-  return { collect, collectCourses, downloadAssignmentFile, findModuleSources, readCoursePage, findSyllabusSource, findHtmlSyllabus, findLikelySyllabusPath, downloadSyllabusAttachment };
+  return { collect, collectCourses, downloadAssignmentFile, findModuleSources, readCoursePage, findSyllabusSource, findHtmlSyllabus, findLikelySyllabusPath, collectSyllabusSources, downloadSyllabusAttachment };
 })();
