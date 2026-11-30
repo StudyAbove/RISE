@@ -72,12 +72,12 @@ describe('getBookingMode (#74)', () => {
 describe('suggestTimes (#74)', () => {
   const tuesdayAt = (hour: number, minute = 0) => new Date(2026, 11, 1, hour, minute);
 
-  it('offers every free 30 minutes in the coming week, earliest first', () => {
+  it('offers every free half hour in the coming week, as 15-minute meetings', () => {
     const times = suggestTimes({ kind: 'times', slots: [slot()] }, [], now);
 
     expect(times).toEqual([
-      { start: tuesdayAt(13), end: tuesdayAt(13, 30) },
-      { start: tuesdayAt(13, 30), end: tuesdayAt(14) },
+      { start: tuesdayAt(13), end: tuesdayAt(13, 15) },
+      { start: tuesdayAt(13, 30), end: tuesdayAt(13, 45) },
     ]);
   });
 

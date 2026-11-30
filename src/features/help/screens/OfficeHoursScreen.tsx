@@ -49,8 +49,8 @@ function openLink(url: string) {
 /**
  * "Book office hours", opened from the help menu (#70, #74). The student
  * picks a class, and RISE uses its syllabus to help:
- * - set hours: suggests free 30-minute times around their calendar and adds
- *   the one they pick to it;
+ * - set hours: suggests free times around their calendar and adds the one
+ *   they pick as a 15-minute event;
  * - by appointment: suggests times and writes an email asking for one;
  * - a booking page: sends them to it.
  */
@@ -178,7 +178,7 @@ export function OfficeHoursScreen() {
 
     try {
       const result = await createCalendarEventWithSync({
-        title: `${label} Office Hours`,
+        title: `Office Hours for ${label}`,
         startAt: chosenTime.start.toISOString(),
         endAt: chosenTime.end.toISOString(),
         location: place ?? undefined,

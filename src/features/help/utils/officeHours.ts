@@ -3,8 +3,11 @@ import { addDays, addMinutes, format, isSameDay, setHours, setMinutes, startOfDa
 import type { CalendarEvent } from '../../../models/CalendarEvent';
 import type { OfficeHoursInfo, OfficeHoursSlot } from '../../../repositories/officeHoursRepository';
 
-/** How long the office hours event is. */
-export const MEETING_MINUTES = 30;
+/** How long the office hours event is, per #74 AC 2. */
+export const MEETING_MINUTES = 15;
+
+/** Suggested times start on the hour and half hour. */
+const STEP_MINUTES = 30;
 
 /** How many days one week of suggestions covers. */
 const WEEK_DAYS = 7;
@@ -122,7 +125,7 @@ export function getBusyTimes(events: CalendarEvent[]): { start: Date; end: Date 
 export type Suggestion = { start: Date; end: Date };
 
 /**
- * Every free 30-minute time in a week, earliest first (#74): inside the set
+ * Every free time in a week, on the hour and half hour, earliest first (#74): inside the set
  * office hours, or for "by appointment", weekdays between 9 and 5. Week 0 is
  * the coming seven days, week 1 the seven after.
  */
@@ -153,7 +156,7 @@ export function suggestTimes(
       const windowEnd = atTime(day, window.end);
 
       // Every half hour in the window that's free.
-      for (let start = atTime(day, window.start); addMinutes(start, MEETING_MINUTES) <= windowEnd; start = addMinutes(start, MEETING_MINUTES)) {
+      for (let start = atTime(day, window.start); addMinutes(start, MEETING_MINUTES) <= windowEnd; start = addMinutes(start, STEP_MINUTES)) {
         const end = addMinutes(start, MEETING_MINUTES);
         if (start >= earliest && isFree(start, end)) today.push({ start, end });
       }

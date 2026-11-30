@@ -85,7 +85,7 @@ async function chooseClass() {
 }
 
 describe('OfficeHoursScreen (#74)', () => {
-  it('suggests free times and adds the chosen one to the calendar for 30 minutes', async () => {
+  it('suggests free times and adds the chosen one to the calendar for 15 minutes', async () => {
     mockFetchOfficeHours.mockResolvedValue(walkIn);
     // Busy at the start of office hours, so the first suggestion moves.
     mockGetEvents.mockResolvedValue([
@@ -111,23 +111,23 @@ describe('OfficeHoursScreen (#74)', () => {
     expect(screen.getByText('Tue 1:00 – 2:00 PM')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'https://csulb.zoom.us/j/1' })).toBeTruthy();
 
-    await fireEvent.press(screen.getByRole('radio', { name: 'Tuesday, December 1, 1:30 – 2:00 PM' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Tuesday, December 1, 1:30 – 1:45 PM' }));
 
     // The day preview shows it next to the class.
-    expect(screen.getByLabelText(/Tuesday, December 1\. Office hours, 1:30 – 2:00 PM\. Also that day: CECS 448\./)).toBeTruthy();
+    expect(screen.getByLabelText(/Tuesday, December 1\. Office hours, 1:30 – 1:45 PM\. Also that day: CECS 448\./)).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Add to calendar' }));
 
     await waitFor(() => expect(mockCreateEvent).toHaveBeenCalled());
     expect(mockCreateEvent).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: 'CECS 323 Office Hours',
+        title: 'Office Hours for CECS 323',
         startAt: new Date(2026, 11, 1, 13, 30).toISOString(),
-        endAt: new Date(2026, 11, 1, 14, 0).toISOString(),
+        endAt: new Date(2026, 11, 1, 13, 45).toISOString(),
         location: 'https://csulb.zoom.us/j/1',
       }),
     );
-    expect(await screen.findByText('Added to your calendar: Tomorrow · 1:30 – 2:00 PM.')).toBeTruthy();
+    expect(await screen.findByText('Added to your calendar: Tomorrow · 1:30 – 1:45 PM.')).toBeTruthy();
   });
 
   it('keeps Add to calendar off until a time is chosen', async () => {
@@ -162,7 +162,7 @@ describe('OfficeHoursScreen (#74)', () => {
     await chooseClass();
 
     expect(await screen.findByText('By appointment')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('radio', { name: 'Monday, November 30, 9:00 – 9:30 AM' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Monday, November 30, 9:00 – 9:15 AM' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Write email' }));
 
     expect(screen.getByLabelText('Email message').props.value).toMatch(
