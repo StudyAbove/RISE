@@ -54,15 +54,8 @@ code {
   overflow: hidden;
   background: radial-gradient(circle at 88% 10%, #fff3c4 0, transparent 45%), var(--cream);
 }
-/*
- * Text lines up with the page's content column; the artwork's column runs from
- * the end of the text to the window's right edge.
- */
-.hero__inner {
-  display: grid;
-  grid-template-columns: max(24px, (100% - 1040px) / 2) minmax(0, 560px) minmax(0, 1fr);
-}
-.hero__text { grid-column: 2; padding: 72px 0 84px; }
+.hero__inner { padding: 72px 0 84px; }
+.hero__text { max-width: 640px; }
 .eyebrow { margin: 0; color: var(--gold-dark); font-size: 14px; font-weight: 700; letter-spacing: 0.02em; }
 h1 {
   margin: 12px 0 0;
@@ -102,21 +95,6 @@ h1 {
   font-size: 15px;
 }
 
-/* The artwork is as large as its area allows at its own 3:2 shape, centered. */
-.hero__art-area {
-  grid-column: 3;
-  display: grid;
-  place-items: center;
-  container-type: size;
-}
-.hero__art {
-  display: block;
-  width: min(100cqw - 64px, (100cqh - 64px) * 1.5);
-  height: auto;
-  aspect-ratio: 3 / 2;
-  border-radius: 20px;
-  box-shadow: 0 20px 44px rgba(44, 44, 36, 0.16), 0 0 0 1px rgba(44, 44, 36, 0.05);
-}
 
 /* ---------- Notice ---------- */
 .notice p {
@@ -237,11 +215,7 @@ details p { margin: 0 4px 18px; color: var(--muted); }
 
 /* ---------- Small screens ---------- */
 @media (max-width: 760px) {
-  /* Like the app's login screen: the artwork sits above the text. */
-  .hero__inner { grid-template-columns: 1fr; width: calc(100% - 48px); margin-inline: auto; padding: 24px 0 56px; }
-  .hero__text { grid-column: 1; padding: 0; }
-  .hero__art-area { grid-column: 1; order: -1; margin-bottom: 28px; container-type: normal; }
-  .hero__art { width: 100%; border-radius: 16px; }
+  .hero__inner { padding: 48px 0 56px; }
   .step { grid-template-columns: 1fr; gap: 20px; }
   .step__art { padding-left: 56px; justify-content: flex-start; }
   .mock__actions { flex-wrap: wrap; }
