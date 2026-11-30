@@ -1,4 +1,4 @@
-import { getCheckInForDay, saveCheckIn } from '../moodCheckInsRepository';
+import { getCheckInForDay, getCheckIns, saveCheckIn } from '../moodCheckInsRepository';
 
 // Lets each test turn the dev login skip on or off.
 const mockDevFlags = { skipAuth: false };
@@ -15,6 +15,9 @@ const mockFrom = jest.fn();
 const mockSelect = jest.fn();
 const mockEq = jest.fn();
 const mockUpsert = jest.fn();
+const mockGte = jest.fn();
+const mockLte = jest.fn();
+const mockOrder = jest.fn();
 
 jest.mock('../../lib/supabase', () => {
   const query = {
@@ -24,6 +27,18 @@ jest.mock('../../lib/supabase', () => {
     },
     eq: (column: string, value: string) => {
       mockEq(column, value);
+      return query;
+    },
+    gte: (column: string, value: string) => {
+      mockGte(column, value);
+      return query;
+    },
+    lte: (column: string, value: string) => {
+      mockLte(column, value);
+      return query;
+    },
+    order: (column: string, options: unknown) => {
+      mockOrder(column, options);
       return query;
     },
     maybeSingle: () => query,
@@ -86,6 +101,54 @@ describe('moodCheckInsRepository', () => {
       mockDevFlags.skipAuth = true;
 
       await expect(getCheckInForDay(saturdayNight)).resolves.toBeNull();
+      expect(mockFrom).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getCheckIns', () => {
+    const monday = new Date(2026, 10, 23);
+
+    it("loads the student's check-ins between two days, oldest first", async () => {
+      mockResult = {
+        data: [
+          { check_in_date: '2026-11-23', stressed: 2, tired: null, anxious: null, focused: 4, motivated: null },
+          { check_in_date: '2026-11-25', stressed: null, tired: 5, anxious: null, focused: null, motivated: null },
+        ],
+        error: null,
+      };
+
+      await expect(getCheckIns(monday, saturdayNight)).resolves.toEqual([
+        { day: new Date(2026, 10, 23), ratings: { stressed: 2, focused: 4 } },
+        { day: new Date(2026, 10, 25), ratings: { tired: 5 } },
+      ]);
+      expect(mockFrom).toHaveBeenCalledWith('mood_check_ins');
+      expect(mockSelect).toHaveBeenCalledWith(
+        'check_in_date, stressed, tired, anxious, focused, motivated',
+      );
+      expect(mockGte).toHaveBeenCalledWith('check_in_date', '2026-11-23');
+      // The student's own date, even though it's the 29th in UTC.
+      expect(mockLte).toHaveBeenCalledWith('check_in_date', '2026-11-28');
+      expect(mockOrder).toHaveBeenCalledWith('check_in_date', { ascending: true });
+    });
+
+    it('starts at the first check-in when there is no start day', async () => {
+      mockResult = { data: [], error: null };
+
+      await expect(getCheckIns(null, saturdayNight)).resolves.toEqual([]);
+      expect(mockGte).not.toHaveBeenCalled();
+      expect(mockLte).toHaveBeenCalledWith('check_in_date', '2026-11-28');
+    });
+
+    it('passes on load errors', async () => {
+      mockResult = { data: null, error: new Error('offline') };
+
+      await expect(getCheckIns(monday, saturdayNight)).rejects.toThrow('offline');
+    });
+
+    it("doesn't ask Supabase with the dev login skip on", async () => {
+      mockDevFlags.skipAuth = true;
+
+      await expect(getCheckIns(monday, saturdayNight)).resolves.toEqual([]);
       expect(mockFrom).not.toHaveBeenCalled();
     });
   });

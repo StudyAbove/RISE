@@ -1,4 +1,4 @@
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 
 import { DEV_SKIP_AUTH } from '../lib/devFlags';
 import { supabase } from '../lib/supabase';
@@ -51,6 +51,44 @@ export async function getCheckInForDay(day: Date): Promise<MoodRatings | null> {
   }
 
   return data ? toRatings(data as unknown as Record<string, unknown>) : null;
+}
+
+/** One day's check-in. `day` is midnight that day, in the student's time zone. */
+export interface MoodCheckIn {
+  day: Date;
+  ratings: MoodRatings;
+}
+
+/**
+ * The student's check-ins from `from` to `to` (both days included), oldest
+ * first, for the mood trends on Analytics (#52). Without `from`, it starts at
+ * their first check-in.
+ */
+export async function getCheckIns(from: Date | null, to: Date): Promise<MoodCheckIn[]> {
+  if (DEV_SKIP_AUTH) {
+    return [];
+  }
+
+  let query = supabase
+    .from('mood_check_ins')
+    .select(`check_in_date, ${COLUMNS}`)
+    .lte('check_in_date', toCheckInDate(to));
+
+  if (from) {
+    query = query.gte('check_in_date', toCheckInDate(from));
+  }
+
+  const { data, error } = await query.order('check_in_date', { ascending: true });
+
+  if (error) {
+    throw error;
+  }
+
+  return ((data ?? []) as unknown as Record<string, unknown>[]).map((row) => ({
+    // parseISO reads a plain date as local midnight, not UTC.
+    day: parseISO(row.check_in_date as string),
+    ratings: toRatings(row),
+  }));
 }
 
 /**

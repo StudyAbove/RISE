@@ -6,6 +6,13 @@ import { AnalyticsScreen } from '../screens/AnalyticsScreen';
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
   useFocusEffect: (effect: () => () => void) => jest.requireActual('react').useEffect(effect, [effect]),
+  // For the Mood trends card (#52).
+  useNavigation: () => ({ navigate: jest.fn() }),
+}));
+
+jest.mock('../../../repositories/moodCheckInsRepository', () => ({
+  ...jest.requireActual('../../../repositories/moodCheckInsRepository'),
+  getCheckIns: async () => [],
 }));
 
 jest.mock('../../../components/TabScreenScrollView', () => {
@@ -54,5 +61,18 @@ describe('AnalyticsScreen: time spent studying (#49, AC3)', () => {
     await render(<AnalyticsScreen />);
 
     expect(await screen.findByLabelText('Time spent studying this week, not available')).toBeOnTheScreen();
+  });
+});
+
+describe('AnalyticsScreen: mood trends (#52)', () => {
+  it('shows the Mood trends card', async () => {
+    mockGetTotalStudySeconds.mockResolvedValue(0);
+    await render(<AnalyticsScreen />);
+
+    expect(
+      await screen.findByRole('button', {
+        name: 'Mood trends. Mood trend: no check-ins this week.',
+      }),
+    ).toBeOnTheScreen();
   });
 });
