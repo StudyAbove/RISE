@@ -1,3 +1,5 @@
+import Storage from 'expo-sqlite/kv-store';
+
 import {
   loadStreakTracking,
   saveStreakTrackingEnabled,
@@ -61,6 +63,18 @@ describe('streakTrackingService', () => {
     saveStreakTrackingEnabled('student', false, wednesday);
 
     expect(loadStreakTracking('student').pausedPeriods).toEqual([{ start: monday, end: null }]);
+  });
+
+  it('returns the saved setting when saving fails', () => {
+    jest.mocked(Storage.setItemSync).mockImplementationOnce(() => {
+      throw new Error('disk full');
+    });
+
+    expect(saveStreakTrackingEnabled('student', false, monday)).toEqual({
+      enabled: true,
+      pausedPeriods: [],
+    });
+    expect(loadStreakTracking('student').enabled).toBe(true);
   });
 
   it('keeps each account separate', () => {

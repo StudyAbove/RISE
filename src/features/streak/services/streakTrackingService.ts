@@ -73,7 +73,8 @@ export function loadStreakTracking(userId: string): StreakTracking {
 
 /**
  * Turns tracking on or off at `now` and saves it. Turning off starts a
- * paused period; turning on ends it. Returns the new setting.
+ * paused period; turning on ends it. Returns the new setting, or the one
+ * still saved if saving fails, so the toggle matches what's tracked.
  */
 export function saveStreakTrackingEnabled(
   userId: string,
@@ -94,6 +95,7 @@ export function saveStreakTrackingEnabled(
     Storage.setItemSync(storageKey(userId), JSON.stringify(next));
   } catch (error) {
     console.log('Could not save streak tracking setting:', error);
+    return current;
   }
 
   return next;
