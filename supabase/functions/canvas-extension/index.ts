@@ -9,6 +9,7 @@
 // multipart + x-rise-extension-action: readAssignmentFiles → { read } (#200)
 // Prototype actions require the paired extension token and save isolated test runs.
 //   (canvas data includes studentName, saved for the greeting if unset)
+// POST { action: 'aiStatus' }                       → { aiDisabled }
 // POST { action: 'disconnect' }                     → { disconnected: true }
 //
 // After pairing, the extension sends its token in the x-rise-extension-token
@@ -1382,6 +1383,8 @@ Deno.serve(async (req) => {
       if (!tokenUser) {
         return jsonResponse({ error: 'Reconnect the extension to your Rise account.', code: 'reconnect_required' }, 401);
       }
+      const aiOffResponse = await checkAiEnabled(supabase, tokenUser.userId);
+      if (aiOffResponse) return aiOffResponse;
       return await readAssignmentFiles(supabase, tokenUser.userId, await req.formData());
     }
     if (documentAction === 'extractSyllabusDocument') {
@@ -1469,6 +1472,11 @@ Deno.serve(async (req) => {
 
     if (body?.action === 'missingSyllabusCourses') {
       return await listMissingSyllabusCourses(supabase, tokenUser.userId);
+    }
+
+    // Lets the extension fade AI Extract when the student turned AI off.
+    if (body?.action === 'aiStatus') {
+      return jsonResponse({ aiDisabled: await isAiDisabled(supabase, tokenUser.userId) });
     }
 
     if (body?.action === 'saveCourseChoices') {

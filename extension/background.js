@@ -83,6 +83,40 @@ async function callRiseFormData(formData, action, token) {
   return data;
 }
 
+/**
+ * Whether the student has AI turned on in the RISE app's Settings:
+ * 'on', 'off', or 'unknown' when RISE can't say (offline, older backend).
+ * AI work runs only on a confirmed 'on'.
+ */
+async function getAiStatus() {
+  let status = 'unknown';
+  try {
+    const { aiDisabled } = await callRise({ action: 'aiStatus' }, await getToken());
+    if (aiDisabled === false) status = 'on';
+    if (aiDisabled === true) status = 'off';
+  } catch {
+    // Stays 'unknown'.
+  }
+  lastKnownAiStatus = status;
+  return status;
+}
+
+// The last answer, for checks that can't wait on the network. Lost when the
+// service worker sleeps; the syllabus screen asks again each time it opens.
+let lastKnownAiStatus = null;
+
+function aiUnavailableError(status) {
+  return status === 'off'
+    ? Object.assign(
+      new Error('AI is turned off in RISE Settings. Use Manual Input instead.'),
+      { code: 'ai_disabled' },
+    )
+    : Object.assign(
+      new Error('RISE couldn’t confirm AI is turned on, so AI Extract is unavailable. Use Manual Input, or reload Canvas to try again.'),
+      { code: 'ai_unconfirmed' },
+    );
+}
+
 async function getToken() {
   const { token } = await chrome.storage.local.get('token');
 
@@ -240,6 +274,9 @@ async function readAttachedFiles(origin, payload) {
   readingFiles = true;
 
   try {
+    // Files are read with AI, so skip them unless AI is confirmed on.
+    if (await getAiStatus() !== 'on') return;
+
     const token = await getToken();
     const moduleSources = await findModuleSourcesForEmpty(origin, payload);
     const linked = payload.assignments
@@ -676,8 +713,17 @@ const messageHandlers = {
     return callRise({ action: 'saveManualSyllabus', courseId, syllabusInfo }, await getToken());
   },
 
+  async aiStatus() {
+    return { status: await getAiStatus() };
+  },
+
   async startSyllabusSourceFlow({ courses, mode = 'ai' }, sender) {
     if (!sender.tab?.id) throw new Error('Open Canvas in a browser tab to start AI Extract.');
+    // Chrome only opens the side panel right after the click, so use the
+    // remembered answer here and confirm with the server just below.
+    if (mode !== 'manual' && lastKnownAiStatus && lastKnownAiStatus !== 'on') {
+      throw aiUnavailableError(lastKnownAiStatus);
+    }
     // Open the side panel directly from the user's click before doing async work.
     const opening = chrome.sidePanel.open({ tabId: sender.tab.id });
     const flow = {
@@ -696,6 +742,13 @@ const messageHandlers = {
       skippedCourses: [],
     };
     if (!flow.courses.length) throw new Error('Choose at least one class first.');
+    if (flow.mode !== 'manual') {
+      const aiStatus = await getAiStatus();
+      if (aiStatus !== 'on') {
+        await opening.catch(() => {});
+        throw aiUnavailableError(aiStatus);
+      }
+    }
     await chrome.storage.local.set({ syllabusSourceFlow: flow });
     if (flow.mode !== 'manual') prefetchSyllabusCourses(flow.origin, flow.courses);
     await opening;
@@ -708,6 +761,8 @@ const messageHandlers = {
       || courses.some((course) => !course?.courseId || !/^\d+$/.test(String(course.canvasCourseId ?? '')))) {
       throw new Error('Choose at least one Canvas class to prepare its syllabus scan.');
     }
+    // No AI scans ahead of time unless AI is confirmed on.
+    if (await getAiStatus() !== 'on') return { started: false, courseCount: 0 };
     const origin = new URL(sender.tab.url).origin;
     const normalizedCourses = courses.map((course) => ({
       courseId: course.courseId,
