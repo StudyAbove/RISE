@@ -176,3 +176,32 @@ jest.mock('@react-navigation/native', () => ({
     goBack: jest.fn(),
   }),
 }));
+describe('Settings layout', () => {
+  it('keeps settings actions inside a scrollable area and the header outside', async () => {
+    const { getByTestId, getByRole, getByText } = await render(
+      <SettingsScreen />,
+    );
+
+    const scrollView = getByTestId('settings-scroll-view');
+
+    expect(scrollView).toBeOnTheScreen();
+    expect(scrollView.props.horizontal).not.toBe(true);
+    expect(scrollView.props.scrollEnabled).not.toBe(false);
+
+    expect(scrollView).toContainElement(
+      getByRole('button', { name: 'Logout' }),
+    );
+
+    expect(scrollView).toContainElement(
+      getByRole('button', { name: 'Replay app tour' }),
+    );
+
+    expect(scrollView).toContainElement(
+      getByText('Get to know RISE again.'),
+    );
+
+    expect(scrollView).not.toContainElement(
+      getByRole('header', { name: 'Settings' }),
+    );
+  });
+});

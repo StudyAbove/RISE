@@ -3,6 +3,7 @@ import {
   Linking,
   Modal,
   Pressable,
+  ScrollView,
   Text,
   View,
 } from 'react-native';
@@ -473,10 +474,11 @@ export function SettingsScreen() {
         />
       </View>
 
-      <View
-        style={
-          styles.content
-        }
+      <ScrollView
+        testID="settings-scroll-view"
+        style={styles.scrollView}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
       >
         <AccountSettingsRow />
 
@@ -642,7 +644,7 @@ export function SettingsScreen() {
             Get to know RISE again.
           </Text>
         </View>
-      </View>
+      </ScrollView>
 
       <CalendarConnectionModal
         visible={

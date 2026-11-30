@@ -28,10 +28,14 @@ export const styles = StyleSheet.create({
     width: 40,
   },
 
-  content: {
+  scrollView: {
     flex: 1,
+  },
+
+  content: {
     paddingHorizontal: 16,
     paddingTop: 24,
+    paddingBottom: 24,
   },
 
   pressed: {
