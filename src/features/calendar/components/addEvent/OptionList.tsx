@@ -1,6 +1,6 @@
 import { Pressable, ScrollView, Text } from 'react-native';
 
-import { OPTION_ROW_HEIGHT, styles } from './OptionList.styles';
+import { OPTION_LIST_MAX_HEIGHT, OPTION_LIST_PADDING, OPTION_ROW_HEIGHT, styles } from './OptionList.styles';
 
 export interface Option<Value> {
   value: Value;
@@ -28,15 +28,20 @@ export function OptionList<Value extends string | number>({
   initialValue,
   showSelectedTag = true,
 }: OptionListProps<Value>) {
-  // Opens scrolled so the chosen option, or the starting suggestion, is at the top.
+  // Opens scrolled so the chosen option, or the starting suggestion, is at the
+  // top, but never past the end: a short list always shows every option.
   const scrollTarget = selectedValue ?? initialValue;
   const scrollIndex = Math.max(0, options.findIndex((option) => option.value === scrollTarget));
+  const contentHeight = options.length * OPTION_ROW_HEIGHT + OPTION_LIST_PADDING * 2;
+  const maxOffset = Math.max(0, contentHeight - OPTION_LIST_MAX_HEIGHT);
+  const offset = Math.min(scrollIndex * OPTION_ROW_HEIGHT, maxOffset);
 
   return (
     <ScrollView
+      testID="option-list"
       style={styles.list}
       contentContainerStyle={styles.content}
-      contentOffset={{ x: 0, y: scrollIndex * OPTION_ROW_HEIGHT }}
+      contentOffset={{ x: 0, y: offset }}
       nestedScrollEnabled
     >
       {options.map((option) => {
