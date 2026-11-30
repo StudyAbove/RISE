@@ -35,6 +35,16 @@ export type SavedEstimate = {
 const MIN_MINUTES = 5;
 const MAX_MINUTES = 6000;
 
+// With only a title there's nothing to size the work from, so plan on
+// 1 to 3 hours (#198).
+export const TITLE_ONLY_MIN_MINUTES = 60;
+export const TITLE_ONLY_MAX_MINUTES = 180;
+
+/** True when an assignment has a title but no instructions. */
+export function isTitleOnly(description: string | null): boolean {
+  return !description?.trim();
+}
+
 // The instructions are what Claude sizes the work from, so send most of them
 // (Canvas sync keeps up to 5,000 characters).
 const MAX_DESCRIPTION_LENGTH = 4000;
@@ -76,11 +86,13 @@ function isKind(value: unknown): value is AssignmentKind {
 
 /**
  * Keep only estimates for assignments we asked about, with times the
- * database accepts, rounded to 5 minutes.
+ * database accepts, rounded to 5 minutes. Assignments in `titleOnlyIds`
+ * are kept between 1 and 3 hours.
  */
 export function readEstimates(
   estimates: { id: unknown; minutes: unknown; kind: unknown }[],
   requestedIds: string[],
+  titleOnlyIds: string[] = [],
 ): SavedEstimate[] {
   const remaining = new Set(requestedIds);
   const saved: SavedEstimate[] = [];
@@ -91,7 +103,10 @@ export function readEstimates(
     if (!isKind(estimate.kind)) continue;
 
     const rounded = Math.round(estimate.minutes / 5) * 5;
-    const minutes = Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, rounded));
+    const [min, max] = titleOnlyIds.includes(estimate.id)
+      ? [TITLE_ONLY_MIN_MINUTES, TITLE_ONLY_MAX_MINUTES]
+      : [MIN_MINUTES, MAX_MINUTES];
+    const minutes = Math.min(max, Math.max(min, rounded));
 
     // Ignore a second answer for the same assignment.
     remaining.delete(estimate.id);

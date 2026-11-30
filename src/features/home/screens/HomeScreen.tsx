@@ -11,6 +11,7 @@ import { HomeHeader } from '../components/HomeHeader';
 import { HomeSkyBackdrop } from '../components/HomeSkyBackdrop';
 import { WeeklyForecastCard } from '../components/WeeklyForecastCard';
 import { useHomeData } from '../hooks/useHomeData';
+import { useStreakTracking } from '../../streak/hooks/useStreakTracking';
 import { calculateStreak } from '../../streak/utils/streak';
 import { useStudentFirstName } from '../hooks/useStudentFirstName';
 import { getTimeOfDay } from '../utils/greeting';
@@ -28,14 +29,16 @@ export function HomeScreen() {
   const greetingRef = useRef<Text>(null);
   const date = useCurrentDate();
   const firstName = useStudentFirstName();
-  const { status, assignments, eventMinutesByDay } = useHomeData();
+  const { status, assignments, eventMinutesByDay, userId } = useHomeData();
+  // Frozen while streak tracking is turned off (#15).
+  const { tracking } = useStreakTracking(userId);
 
   const streakCount = useMemo(
     () =>
       status === 'ready'
-        ? calculateStreak(assignments, date).current
+        ? calculateStreak(assignments, date, tracking.pausedPeriods).current
         : null,
-    [assignments, date, status],
+    [assignments, date, status, tracking.pausedPeriods],
   );
 
   const forecast = useMemo(
