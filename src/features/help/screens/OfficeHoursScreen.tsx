@@ -17,8 +17,8 @@ import { SelectField } from '../components/SelectField';
 import {
   buildAppointmentEmail,
   formatDayHeading,
+  formatOfficeHoursList,
   formatRange,
-  formatSlot,
   formatSuggestion,
   getBookingMode,
   getBusyTimes,
@@ -229,9 +229,9 @@ export function OfficeHoursScreen() {
             {info?.professorName ? `${info.professorName}’s office hours` : 'Office hours'}
           </Text>
         </View>
-        {info?.slots.map((slot, index) => (
-          <Text key={index} style={styles.infoText}>
-            {formatSlot(slot)}
+        {formatOfficeHoursList(info?.slots ?? []).map((line) => (
+          <Text key={line} style={styles.infoText}>
+            {line}
           </Text>
         ))}
         {rooms.map((room) => (

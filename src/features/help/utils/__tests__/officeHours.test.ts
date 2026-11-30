@@ -4,6 +4,7 @@ import {
   buildAppointmentEmail,
   formatSlot,
   formatDayHeading,
+  formatOfficeHoursList,
   formatSuggestion,
   getBookingMode,
   groupByDay,
@@ -140,6 +141,26 @@ describe('office hours text (#74)', () => {
 
     const tomorrow = { start: new Date(2026, 11, 1, 13), end: new Date(2026, 11, 1, 13, 30) };
     expect(formatSuggestion(tomorrow, now)).toBe('Tomorrow · 1:00 – 1:30 PM');
+  });
+
+  it('lists the office hours Monday to Sunday, one line a day', () => {
+    expect(
+      formatOfficeHoursList([
+        slot({ dayOfWeek: 2, start: '09:00', end: '09:30' }),
+        slot({ dayOfWeek: 4, start: '13:00', end: '14:00' }),
+        slot({ dayOfWeek: 0, start: '10:00', end: '11:00' }),
+        slot({ dayOfWeek: 1, start: '09:00', end: '09:30' }),
+        slot({ dayOfWeek: 2, start: '13:00', end: '14:00' }),
+        slot({ dayOfWeek: 4, start: '09:00', end: '09:30' }),
+        slot({ dayOfWeek: null, start: null, end: null, requiredBooking: true }),
+      ]),
+    ).toEqual([
+      'Mon 9:00 – 9:30 AM',
+      'Tue 9:00 – 9:30 AM · 1:00 – 2:00 PM',
+      'Thu 9:00 – 9:30 AM · 1:00 – 2:00 PM',
+      'Sun 10:00 – 11:00 AM',
+      'By appointment',
+    ]);
   });
 
   it('meets in the syllabus room, or on the Zoom link', () => {

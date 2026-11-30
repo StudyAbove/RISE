@@ -60,6 +60,39 @@ export function formatSlot(slot: OfficeHoursSlot): string {
   return `${DAY_NAMES[slot.dayOfWeek!]} ${formatRange(atTime(today, slot.start!), atTime(today, slot.end!))}`;
 }
 
+// Monday first, Sunday last, like the rest of the app.
+const weekOrder = (dayOfWeek: number) => (dayOfWeek + 6) % 7;
+
+/**
+ * The syllabus's office hours for the card, one line a day from Monday to
+ * Sunday, earliest first: "Tue 9:00 – 9:30 AM · 1:00 – 2:00 PM". Entries
+ * with no set time come last as "By appointment".
+ */
+export function formatOfficeHoursList(slots: OfficeHoursSlot[]): string[] {
+  const timed = slots
+    .filter(hasTimes)
+    .sort((a, b) => weekOrder(a.dayOfWeek!) - weekOrder(b.dayOfWeek!) || a.start!.localeCompare(b.start!));
+
+  const lines: { dayOfWeek: number; times: string[] }[] = [];
+  const today = new Date();
+
+  for (const slot of timed) {
+    const time = formatRange(atTime(today, slot.start!), atTime(today, slot.end!));
+    const last = lines[lines.length - 1];
+
+    if (last?.dayOfWeek === slot.dayOfWeek) {
+      if (!last.times.includes(time)) last.times.push(time);
+    } else {
+      lines.push({ dayOfWeek: slot.dayOfWeek!, times: [time] });
+    }
+  }
+
+  return [
+    ...lines.map(({ dayOfWeek, times }) => `${DAY_NAMES[dayOfWeek]} ${times.join(' · ')}`),
+    ...(slots.some((slot) => !hasTimes(slot)) ? ['By appointment'] : []),
+  ];
+}
+
 /** "1:00 – 1:30 PM", or "11:30 AM – 12:00 PM" across noon. */
 export function formatRange(start: Date, end: Date): string {
   const sameHalf = format(start, 'a') === format(end, 'a');
