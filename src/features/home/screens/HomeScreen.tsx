@@ -10,9 +10,13 @@ import { HomeHeader } from '../components/HomeHeader';
 import { HomeSkyBackdrop } from '../components/HomeSkyBackdrop';
 import { WeeklyForecastCard } from '../components/WeeklyForecastCard';
 import { useHomeData } from '../hooks/useHomeData';
+import { calculateStreak } from '../../streak/utils/streak';
 import { useStudentFirstName } from '../hooks/useStudentFirstName';
 import { getTimeOfDay } from '../utils/greeting';
-import { getHighPriorityTasks } from '../utils/highPriorityTasks';
+import {
+  getHighPriorityTasks,
+  hasFinishedPriorityWorkToday,
+} from '../utils/highPriorityTasks';
 import { buildWeeklyForecast } from '../utils/weeklyForecast';
 
 // How far the sky picture extends below the date, so the date sits on the hills.
@@ -25,6 +29,14 @@ export function HomeScreen() {
   const date = useCurrentDate();
   const firstName = useStudentFirstName();
   const { status, assignments, eventMinutesByDay } = useHomeData();
+
+  const streakCount = useMemo(
+    () =>
+      status === 'ready'
+        ? calculateStreak(assignments, date).current
+        : null,
+    [assignments, date, status],
+  );
 
   const forecast = useMemo(
     () =>
@@ -61,7 +73,12 @@ export function HomeScreen() {
         />
       )}
       <View onLayout={handleHeaderLayout}>
-        <HomeHeader date={date} firstName={firstName} greetingRef={greetingRef} />
+        <HomeHeader
+          date={date}
+          firstName={firstName}
+          greetingRef={greetingRef}
+          streakCount={streakCount}
+        />
       </View>
       {status !== 'signedOut' && (
         <WeeklyForecastCard
@@ -73,7 +90,15 @@ export function HomeScreen() {
       )}
       {/* The forecast card shows loading and errors for both sections. */}
       {status === 'ready' && (
-        <HighPriorityTasks tasks={highPriorityTasks} now={date} />
+        <HighPriorityTasks
+          tasks={highPriorityTasks}
+          now={date}
+          finishedPriorityWork={hasFinishedPriorityWorkToday(
+            assignments,
+            date,
+            eventMinutesByDay,
+          )}
+        />
       )}
 
       <HelpPopup

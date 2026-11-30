@@ -27,6 +27,9 @@ import {
 type Props = {
   assignment: Assignment;
   onSelectionChange?: (tasks: Microtask[]) => void;
+  selectionOnly?: boolean;
+  /** Called once the last microtask is done, which completes the assignment. */
+  onAssignmentCompleted?: () => void;
 };
 
 type LoadStatus = 'loading' | 'ready' | 'error';
@@ -36,6 +39,8 @@ type LoadStatus = 'loading' | 'ready' | 'error';
 export function AssignmentMicrotasks({
   assignment,
   onSelectionChange,
+  selectionOnly = false,
+  onAssignmentCompleted,
 }: Props) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [tasks, setTasks] = useState<Microtask[]>([]);
@@ -50,8 +55,8 @@ export function AssignmentMicrotasks({
   // Ignore old requests after this component reloads or unmounts.
   const requestVersion = useRef(0);
 
-  // Prevent repeated taps from starting multiple generation requests.
-  const generationInProgress = useRef(false);
+  // Prevent duplicate generation within the current load.
+  const generationInProgress = useRef<number | null>(null);
 
   useEffect(() => {
     const version = ++requestVersion.current;
@@ -60,6 +65,7 @@ export function AssignmentMicrotasks({
       setStatus('loading');
       setTasks([]);
       setNotice('');
+      setGenerating(false);
 
       try {
         const savedTasks = await fetchMicrotasks(assignment.id);
@@ -68,6 +74,15 @@ export function AssignmentMicrotasks({
 
         setTasks(savedTasks);
         setStatus('ready');
+
+        if (
+          savedTasks.length === 0 &&
+          hasSavedEstimate &&
+          !assignment.completed
+        ) {
+          await generateTasks();
+          return;
+        }
 
         if (savedTasks.length > 0) {
           try {
@@ -104,7 +119,12 @@ export function AssignmentMicrotasks({
     return () => {
       requestVersion.current += 1;
     };
-  }, [assignment.id, assignment.estimatedMinutes, reloadCount]);
+  }, [
+    assignment.id,
+    assignment.estimatedMinutes,
+    assignment.completed,
+    reloadCount,
+  ]);
 
   const hasSavedEstimate =
     assignment.estimatedMinutes !== null &&
@@ -183,6 +203,14 @@ export function AssignmentMicrotasks({
       setSelectedIds((previous) =>
         previous.filter((id) => id !== task.id),
       );
+
+      // The database completes the assignment with its last microtask (#197),
+      // so the screen only needs to catch up.
+      const allDone = tasks.every(
+        (savedTask) => savedTask.id === task.id || savedTask.completed,
+      );
+
+      if (allDone) onAssignmentCompleted?.();
     } catch {
       if (requestVersion.current !== version) return;
 
@@ -246,16 +274,17 @@ export function AssignmentMicrotasks({
     }
   }
   async function generateTasks() {
+    const version = requestVersion.current;
+
     if (
-      generationInProgress.current ||
+      generationInProgress.current === version ||
       !hasSavedEstimate ||
       assignment.completed
     ) {
       return;
     }
 
-    generationInProgress.current = true;
-    const version = requestVersion.current;
+    generationInProgress.current = version;
 
     setGenerating(true);
     setNotice('');
@@ -317,7 +346,9 @@ export function AssignmentMicrotasks({
         setNotice('Couldn’t create microtasks. Please try again.');
       }
     } finally {
-      generationInProgress.current = false;
+      if (generationInProgress.current === version) {
+        generationInProgress.current = null;
+      }
 
       if (requestVersion.current === version) {
         setGenerating(false);
@@ -327,7 +358,7 @@ export function AssignmentMicrotasks({
 
   return (
     <View style={styles.section}>
-      {status === 'ready' && tasks.length > 0 && (
+      {!selectionOnly && status === 'ready' && tasks.length > 0 && (
         <>
           <Text accessibilityRole="header" style={styles.heading}>
             Progress
@@ -421,42 +452,47 @@ export function AssignmentMicrotasks({
         </Text>
       )}
 
-        {status === 'ready' && tasks.length === 0 && (
-          <View style={styles.messageCard}>
-          <Text style={styles.messageText}>
-            No microtasks available yet.
-          </Text>
+      {status === 'ready' && tasks.length === 0 && (
+        <View style={styles.messageCard}>
+          {generating ? (
+            <>
+              <ActivityIndicator color={colors.deepOlive} />
 
-          {!hasSavedEstimate && !assignment.completed && (
-            <Text style={styles.messageText}>
-              A saved assignment time estimate is needed before creating
-              microtasks.
-            </Text>
-          )}
+              <Text
+                style={styles.messageText}
+                accessibilityLiveRegion="polite"
+              >
+                Creating microtasks…
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text style={styles.messageText}>
+                No microtasks available yet.
+              </Text>
 
-          {hasSavedEstimate && !assignment.completed && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{
-                disabled: generating,
-                busy: generating,
-              }}
-              disabled={generating}
-              onPress={() => void generateTasks()}
-              style={({ pressed }) => [
-                styles.secondaryButton,
-                generating && styles.disabled,
-                pressed && styles.pressed,
-              ]}
-            >
-              {generating && (
-                <ActivityIndicator color={colors.deepOlive} />
+              {!hasSavedEstimate && !assignment.completed && (
+                <Text style={styles.messageText}>
+                  A saved assignment time estimate is needed before
+                  creating microtasks.
+                </Text>
               )}
 
-              <Text style={styles.buttonText}>
-                {generating ? 'Creating microtasks…' : 'Create microtasks'}
-              </Text>
-            </Pressable>
+              {hasSavedEstimate &&
+                !assignment.completed &&
+                notice !== '' && (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => void generateTasks()}
+                    style={({ pressed }) => [
+                      styles.secondaryButton,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text style={styles.buttonText}>Try again</Text>
+                  </Pressable>
+                )}
+            </>
           )}
         </View>
       )}
@@ -468,7 +504,7 @@ export function AssignmentMicrotasks({
             </Text>
           )}
 
-          {tasks.map((task) => {
+          {tasks.filter((task) => !selectionOnly || !task.completed).map((task) => {
               const canSelect =
                 !assignment.completed &&
                 !task.completed &&
@@ -490,7 +526,20 @@ export function AssignmentMicrotasks({
                     task.completed && styles.completedCard,
                   ]}
                 >
-                  {/* Circle controls completion only. */}
+                  {selectionOnly ? (
+                    <View
+                      accessible={false}
+                      style={[
+                        styles.taskCircle,
+                        selected && styles.completedCircle,
+                      ]}
+                    >
+                      {selected && (
+                        <Text style={{ color: colors.softWhite }}>✓</Text>
+                      )}
+                    </View>
+                  ) : (
+
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={
@@ -552,6 +601,7 @@ export function AssignmentMicrotasks({
                       )}
                     </View>
                   </Pressable>
+                  )}
 
                   {/* Rest of card selects the task for studying. */}
                   <Pressable

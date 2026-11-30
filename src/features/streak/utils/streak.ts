@@ -18,16 +18,29 @@ export type StreakDay = {
   submittedOnTime: boolean;
 };
 
+/** An assignment turned in on time during the current streak (#10). */
+export type StreakAssignment = {
+  assignment: Assignment;
+  completedAt: Date;
+};
+
 export type StreakSummary = {
   current: number;
   longest: number;
+  /**
+   * How long the most recent streak was when a miss ended it, or 0 if no
+   * streak has ended yet (#11).
+   */
+  lastBrokenStreak: number;
   /** Weeks (Monday to Sunday) with at least one on-time submission. */
   totalWeeks: number;
   /** Monday to Sunday of the current week. */
   week: StreakDay[];
+  /** What kept the current streak going, newest first. Empty with no streak. */
+  currentAssignments: StreakAssignment[];
 };
 
-type StreakEvent = { type: 'submitted' | 'missed'; time: Date };
+type StreakEvent = { type: 'submitted' | 'missed'; time: Date; assignment: Assignment };
 
 // Canvas submission types that mean the work isn't turned in on Canvas.
 const OFFLINE_SUBMISSION_TYPES = new Set(['on_paper', 'none', 'not_graded']);
@@ -49,20 +62,22 @@ function isOnTime(completedAt: Date, dueAt: Date) {
 function getStreakEvents(assignments: Assignment[], now: Date): StreakEvent[] {
   const events: StreakEvent[] = [];
 
-  for (const { completed, completedAt, dueAt, source, submissionTypes } of assignments) {
+  for (const assignment of assignments) {
+    const { completed, completedAt, dueAt, source, submissionTypes } = assignment;
+
     // Without a due date there's no "on time", so it doesn't affect the streak.
     if (!dueAt || isTurnedInOffline(submissionTypes)) continue;
 
     if (completed && completedAt) {
       events.push(
         isOnTime(completedAt, dueAt)
-          ? { type: 'submitted', time: completedAt }
-          : { type: 'missed', time: dueAt },
+          ? { type: 'submitted', time: completedAt, assignment }
+          : { type: 'missed', time: dueAt, assignment },
       );
     } else if (!completed && source !== 'rise' && dueAt.getTime() < now.getTime()) {
       // RISE has no way to mark its own assignments done yet, so they can't
       // count as missed; only Canvas reports what was turned in.
-      events.push({ type: 'missed', time: dueAt });
+      events.push({ type: 'missed', time: dueAt, assignment });
     }
     // Completed with no recorded date: we can't tell if it was on time.
   }
@@ -70,19 +85,41 @@ function getStreakEvents(assignments: Assignment[], now: Date): StreakEvent[] {
   return events.sort((a, b) => a.time.getTime() - b.time.getTime());
 }
 
+/**
+ * Every assignment turned in on time, oldest first, using the same rules as
+ * the streak. Badges (#9) count these.
+ */
+export function getOnTimeSubmissions(assignments: Assignment[], now: Date): StreakAssignment[] {
+  return getStreakEvents(assignments, now)
+    .filter((event) => event.type === 'submitted')
+    .map(({ assignment, time }) => ({ assignment, completedAt: time }));
+}
+
 export function calculateStreak(assignments: Assignment[], now: Date): StreakSummary {
   const events = getStreakEvents(assignments, now);
 
   let current = 0;
   let longest = 0;
+  let lastBrokenStreak = 0;
   // The last day counted toward the current streak, so a day only counts once.
   let lastCountedDay: Date | null = null;
+  // Every on-time submission since the streak last broke, oldest first.
+  let currentAssignments: StreakAssignment[] = [];
 
   for (const event of events) {
     if (event.type === 'missed') {
+      // Only a streak that was going counts as ended; a second miss in a row
+      // keeps the one before it.
+      if (current > 0) lastBrokenStreak = current;
       current = 0;
       lastCountedDay = null;
-    } else if (!lastCountedDay || !isSameDay(lastCountedDay, event.time)) {
+      currentAssignments = [];
+      continue;
+    }
+
+    currentAssignments.push({ assignment: event.assignment, completedAt: event.time });
+
+    if (!lastCountedDay || !isSameDay(lastCountedDay, event.time)) {
       current += 1;
       lastCountedDay = event.time;
       longest = Math.max(longest, current);
@@ -106,5 +143,12 @@ export function calculateStreak(assignments: Assignment[], now: Date): StreakSum
       .map((event) => startOfWeek(event.time, { weekStartsOn: 1 }).getTime()),
   );
 
-  return { current, longest, totalWeeks: weeksWithSubmissions.size, week };
+  return {
+    current,
+    longest,
+    lastBrokenStreak,
+    totalWeeks: weeksWithSubmissions.size,
+    week,
+    currentAssignments: currentAssignments.reverse(),
+  };
 }
