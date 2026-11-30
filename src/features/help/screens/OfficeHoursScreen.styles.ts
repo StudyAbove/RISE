@@ -1,0 +1,128 @@
+import { StyleSheet } from 'react-native';
+
+import { colors } from '../../../theme/colors';
+import { fonts } from '../../../theme/typography';
+import { fieldStyles } from '../components/SelectField.styles';
+
+// Sizes follow the Figma "Help - Office Hours" screen: 44pt time slots and a
+// 50pt "Add to calendar" button, like the "Help - Email" fields.
+export const styles = StyleSheet.create({
+  form: {
+    marginTop: 25,
+  },
+  section: {
+    marginTop: 20,
+  },
+  loading: {
+    marginTop: 28,
+  },
+  note: {
+    fontFamily: fonts.body.regular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.mutedGrayGreen,
+    marginTop: 6,
+  },
+  infoCard: {
+    padding: 14,
+    gap: 4,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: colors.mistGreen,
+    backgroundColor: colors.softWhite,
+  },
+  infoTitle: {
+    fontFamily: fonts.heading.bold,
+    fontSize: 14,
+    color: colors.deepOlive,
+    marginBottom: 2,
+  },
+  infoText: {
+    fontFamily: fonts.body.regular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.deepOlive,
+  },
+  link: {
+    fontFamily: fonts.body.medium,
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.eucalyptus,
+    textDecorationLine: 'underline',
+  },
+  sectionTitle: {
+    fontFamily: fonts.heading.bold,
+    fontSize: 15,
+    color: colors.deepOlive,
+    marginTop: 20,
+    marginBottom: 6,
+  },
+  slot: {
+    ...fieldStyles.box,
+    justifyContent: 'center',
+    marginTop: 8,
+  },
+  slotChosen: {
+    borderColor: colors.eucalyptus,
+    backgroundColor: colors.mistGreen,
+  },
+  slotText: fieldStyles.value,
+  slotTextChosen: {
+    fontFamily: fonts.body.semiBold,
+  },
+  emailCard: {
+    padding: 14,
+    gap: 10,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: colors.mistGreen,
+    backgroundColor: colors.softWhite,
+  },
+  emailText: {
+    padding: 0,
+    fontFamily: fonts.body.regular,
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.deepOlive,
+    textAlignVertical: 'top',
+  },
+  emailSubject: {
+    fontFamily: fonts.body.semiBold,
+  },
+  primaryButton: {
+    height: 50,
+    marginTop: 18,
+    borderRadius: 14,
+    backgroundColor: colors.butterYellow,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryButtonText: {
+    fontFamily: fonts.heading.bold,
+    fontSize: 15,
+    color: colors.deepOlive,
+  },
+  secondaryButton: {
+    minHeight: 44,
+    marginTop: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryButtonText: {
+    fontFamily: fonts.body.medium,
+    fontSize: 13,
+    color: colors.eucalyptus,
+  },
+  message: {
+    fontFamily: fonts.body.medium,
+    fontSize: 12,
+    color: colors.deepOlive,
+    marginTop: 12,
+  },
+  disabled: {
+    opacity: 0.6,
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+});

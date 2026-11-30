@@ -1,14 +1,417 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { addDays } from 'date-fns';
+
+import type { CalendarEvent } from '../../../models/CalendarEvent';
+import { fetchCanvasCourses, type CanvasCourse } from '../../../repositories/canvasRepository';
+import { getCalendarEventsInRange } from '../../../repositories/calendarEventsRepository';
+import { fetchOfficeHours, type OfficeHoursInfo } from '../../../repositories/officeHoursRepository';
+import { colors } from '../../../theme/colors';
+import { createCalendarEventWithSync } from '../../calendar/services/calendarEventSyncService';
+import { BookingRequiredModal } from '../components/BookingRequiredModal';
+import { DayPreview } from '../components/DayPreview';
 import { HelpToolLayout } from '../components/HelpToolLayout';
+import { SelectField } from '../components/SelectField';
+import {
+  buildAppointmentEmail,
+  formatSlot,
+  formatSuggestion,
+  getBookingMode,
+  getBusyTimes,
+  getMeetingPlace,
+  suggestTimes,
+} from '../utils/officeHours';
+import { styles } from './OfficeHoursScreen.styles';
+
+// How long "Copied!" shows on the button.
+const COPIED_MS = 2000;
+
+// How far ahead to read the calendar; a day past the suggestions.
+const CALENDAR_DAYS = 15;
+
+type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
+
+function courseLabel(course: CanvasCourse) {
+  return course.code ?? course.name;
+}
+
+/** Opens a link from the syllabus. Ignores anything that isn't a web link. */
+function openLink(url: string) {
+  if (/^https?:\/\//i.test(url)) Linking.openURL(url).catch(() => {});
+}
 
 /**
- * "Book office hours", opened from the help menu (#70). Choosing a time and
- * adding it to the calendar is #74.
+ * "Book office hours", opened from the help menu (#70, #74). The student
+ * picks a class, and RISE uses its syllabus to help:
+ * - set hours: suggests free 30-minute times around their calendar and adds
+ *   the one they pick to it;
+ * - by appointment: suggests times and writes an email asking for one;
+ * - a booking page: sends them to it.
  */
 export function OfficeHoursScreen() {
+  const [courses, setCourses] = useState<CanvasCourse[]>([]);
+  const [coursesStatus, setCoursesStatus] = useState<LoadStatus>('loading');
+  const [courseId, setCourseId] = useState<string | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+
+  const [info, setInfo] = useState<OfficeHoursInfo | null>(null);
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [status, setStatus] = useState<LoadStatus>('idle');
+  const [reloadCount, setReloadCount] = useState(0);
+
+  const [chosen, setChosen] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [linkPopupOpen, setLinkPopupOpen] = useState(false);
+
+  const [email, setEmail] = useState<{ subject: string; body: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // The same "now" for the whole visit, so suggestions don't shift while choosing.
+  const [now] = useState(() => new Date());
+
+  // The student's synced classes, for the Class dropdown.
+  useEffect(() => {
+    let active = true;
+
+    fetchCanvasCourses()
+      .then((loaded) => {
+        if (!active) return;
+        setCourses(loaded.filter((course) => course.syncEnabled));
+        setCoursesStatus('ready');
+      })
+      .catch(() => {
+        if (active) setCoursesStatus('error');
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // The chosen class's office hours, and the student's calendar to fit them around.
+  useEffect(() => {
+    if (!courseId) return;
+
+    let active = true;
+    setStatus('loading');
+
+    Promise.all([fetchOfficeHours(courseId), getCalendarEventsInRange(now, addDays(now, CALENDAR_DAYS))])
+      .then(([loadedInfo, loadedEvents]) => {
+        if (!active) return;
+        setInfo(loadedInfo);
+        setEvents(loadedEvents);
+        setStatus('ready');
+
+        // A booking page goes straight to the Figma "Booking required" popup.
+        if (getBookingMode(loadedInfo).kind === 'link') setLinkPopupOpen(true);
+      })
+      .catch(() => {
+        if (active) setStatus('error');
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [courseId, now, reloadCount]);
+
+  useEffect(() => () => {
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+  }, []);
+
+  const course = courses.find((option) => option.id === courseId) ?? null;
+  const label = course ? courseLabel(course) : '';
+  const mode = useMemo(() => getBookingMode(info), [info]);
+  const suggestions = useMemo(() => suggestTimes(mode, getBusyTimes(events), now), [mode, events, now]);
+  const chosenTime = chosen === null ? null : suggestions[chosen] ?? null;
+
+  const classOptions = useMemo(
+    () => courses.map((option) => ({ value: option.id, label: courseLabel(option) })),
+    [courses],
+  );
+
+  const chooseClass = (id: string) => {
+    setCourseId(id);
+    setListOpen(false);
+    setInfo(null);
+    setChosen(null);
+    setEmail(null);
+    setMessage(null);
+  };
+
+  const chooseTime = (index: number) => {
+    setChosen(index);
+    setEmail(null);
+    setMessage(null);
+  };
+
+  async function addToCalendar() {
+    if (!chosenTime || mode.kind !== 'times' || saving) return;
+
+    setSaving(true);
+    setMessage(null);
+
+    const place = getMeetingPlace(mode.slots, chosenTime.start);
+    const professor = info?.professorName ? `With ${info.professorName}.` : '';
+
+    try {
+      const result = await createCalendarEventWithSync({
+        title: `Office Hours for ${label}`,
+        startAt: chosenTime.start.toISOString(),
+        endAt: chosenTime.end.toISOString(),
+        location: place ?? undefined,
+        description: [professor, 'Added from Book office hours in RISE.'].filter(Boolean).join(' '),
+      });
+
+      setMessage(
+        result.status === 'partial' || result.status === 'failed'
+          ? 'Added to your RISE calendar, but it couldn’t be copied to every connected calendar.'
+          : `Added to your calendar: ${formatSuggestion(chosenTime, now)}.`,
+      );
+      // That time is taken now, so suggest around it.
+      setEvents((current) => [...current, result.event]);
+      setChosen(null);
+    } catch {
+      setMessage('Couldn’t add it to your calendar. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function copyEmail() {
+    if (!email) return;
+
+    await Clipboard.setStringAsync(`Subject: ${email.subject}\n\n${email.body}`);
+    setCopied(true);
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+    copiedTimer.current = setTimeout(() => setCopied(false), COPIED_MS);
+  }
+
+  function openInMail() {
+    if (!email || !info?.professorEmail) return;
+
+    const query = `subject=${encodeURIComponent(email.subject)}&body=${encodeURIComponent(email.body)}`;
+    Linking.openURL(`mailto:${info.professorEmail}?${query}`).catch(() => {});
+  }
+
+  /** The office hours from the syllabus, with any Zoom or booking links (#75). */
+  const renderHours = () => {
+    const links = [...new Set(info?.slots.map((slot) => slot.bookingLink).filter(Boolean))] as string[];
+    const rooms = [...new Set(info?.slots.map((slot) => slot.location).filter(Boolean))] as string[];
+
+    return (
+      <View style={styles.infoCard}>
+        <Text style={styles.infoTitle}>
+          {info?.professorName ? `${info.professorName}’s office hours` : 'Office hours'}
+        </Text>
+        {info?.slots.map((slot, index) => (
+          <Text key={index} style={styles.infoText}>
+            {formatSlot(slot)}
+          </Text>
+        ))}
+        {rooms.map((room) => (
+          <Text key={room} style={styles.infoText}>
+            Where: {room}
+          </Text>
+        ))}
+        {links.map((link) => (
+          <Pressable key={link} accessibilityRole="link" onPress={() => openLink(link)}>
+            <Text style={styles.link} numberOfLines={1}>
+              {link}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+    );
+  };
+
+  const renderTimes = (title: string) => (
+    <>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>
+        {title}
+      </Text>
+      {suggestions.length === 0 ? (
+        <Text style={styles.note}>No free times in the next two weeks fit around your calendar.</Text>
+      ) : (
+        suggestions.map((time, index) => (
+          <Pressable
+            key={time.start.getTime()}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: chosen === index }}
+            onPress={() => chooseTime(index)}
+            style={({ pressed }) => [styles.slot, chosen === index && styles.slotChosen, pressed && styles.pressed]}
+          >
+            <Text style={[styles.slotText, chosen === index && styles.slotTextChosen]}>
+              {formatSuggestion(time, now)}
+            </Text>
+          </Pressable>
+        ))
+      )}
+      {chosenTime && <DayPreview time={chosenTime} events={events} label="Office hours" />}
+    </>
+  );
+
   return (
-    <HelpToolLayout
-      title="Book office hours"
-      subtitle="Pick your class, then choose a time that works."
-    />
+    <HelpToolLayout title="Book office hours" subtitle="Pick your class, then choose a time that works.">
+      <View style={styles.form}>
+        <SelectField
+          label="Class"
+          placeholder="Select a class"
+          options={classOptions}
+          selectedValue={courseId}
+          open={listOpen}
+          onToggle={() => setListOpen((open) => !open)}
+          onSelect={chooseClass}
+          disabled={coursesStatus !== 'ready' || courses.length === 0}
+        />
+        {coursesStatus === 'error' && (
+          <Text accessibilityRole="alert" style={styles.note}>
+            Couldn’t load your classes. Please try again later.
+          </Text>
+        )}
+        {coursesStatus === 'ready' && courses.length === 0 && (
+          <Text style={styles.note}>Sync your Canvas classes to choose one here.</Text>
+        )}
+      </View>
+
+      {status === 'loading' && <ActivityIndicator color={colors.eucalyptus} style={styles.loading} />}
+
+      {status === 'error' && (
+        <View style={styles.section}>
+          <Text accessibilityRole="alert" style={styles.note}>
+            Couldn’t load the office hours.
+          </Text>
+          <Pressable accessibilityRole="button" onPress={() => setReloadCount((count) => count + 1)}>
+            <Text style={styles.link}>Try again</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {status === 'ready' && mode.kind === 'none' && (
+        <View style={styles.section}>
+          <Text style={styles.note}>
+            {info
+              ? 'No office hours were found in this class’s syllabus.'
+              : 'RISE doesn’t have this class’s syllabus yet. Add it with the Rise extension on Canvas.'}
+          </Text>
+        </View>
+      )}
+
+      {status === 'ready' && mode.kind === 'link' && (
+        <View style={styles.section}>
+          {renderHours()}
+          <Text style={styles.note}>
+            Your professor books office hours on their own scheduling page. Book a time there, then add it to
+            your calendar.
+          </Text>
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => openLink(mode.link)}
+            style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+          >
+            <Text style={styles.primaryButtonText}>Open scheduling page</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {status === 'ready' && mode.kind === 'times' && (
+        <View style={styles.section}>
+          {renderHours()}
+          {renderTimes('Available times')}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !chosenTime || saving }}
+            disabled={!chosenTime || saving}
+            onPress={addToCalendar}
+            style={({ pressed }) => [
+              styles.primaryButton,
+              (!chosenTime || saving) && styles.disabled,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.primaryButtonText}>{saving ? 'Adding…' : 'Add to calendar'}</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {status === 'ready' && mode.kind === 'email' && (
+        <View style={styles.section}>
+          <View style={styles.infoCard}>
+            <Text style={styles.infoTitle}>By appointment</Text>
+            <Text style={styles.infoText}>
+              {info?.professorName ?? 'Your professor'} meets by appointment. Pick a time you’re free, and RISE
+              will write an email asking for it.
+            </Text>
+          </View>
+          {renderTimes('Times you’re free')}
+
+          {chosenTime && !email && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setEmail(buildAppointmentEmail(label, info?.professorName ?? null, chosenTime))}
+              style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.primaryButtonText}>Write email</Text>
+            </Pressable>
+          )}
+
+          {email && (
+            <>
+              <Text accessibilityRole="header" style={styles.sectionTitle}>
+                Email to {info?.professorEmail ?? 'your professor'}
+              </Text>
+              <View style={styles.emailCard}>
+                <TextInput
+                  accessibilityLabel="Email subject"
+                  value={email.subject}
+                  onChangeText={(subject) => setEmail({ ...email, subject })}
+                  style={[styles.emailText, styles.emailSubject]}
+                />
+                <TextInput
+                  accessibilityLabel="Email message"
+                  multiline
+                  value={email.body}
+                  onChangeText={(body) => setEmail({ ...email, body })}
+                  style={styles.emailText}
+                />
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={copyEmail}
+                style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+              >
+                <Text style={styles.primaryButtonText}>{copied ? 'Copied!' : 'Copy email'}</Text>
+              </Pressable>
+              {info?.professorEmail && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={openInMail}
+                  style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+                >
+                  <Text style={styles.secondaryButtonText}>Open in Mail</Text>
+                </Pressable>
+              )}
+            </>
+          )}
+        </View>
+      )}
+
+      {message && (
+        <Text accessibilityRole="alert" style={styles.message}>
+          {message}
+        </Text>
+      )}
+
+      <BookingRequiredModal
+        visible={linkPopupOpen}
+        onCancel={() => setLinkPopupOpen(false)}
+        onOpenLink={() => {
+          setLinkPopupOpen(false);
+          if (mode.kind === 'link') openLink(mode.link);
+        }}
+      />
+    </HelpToolLayout>
   );
 }
