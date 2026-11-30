@@ -22,4 +22,13 @@ export const styles = StyleSheet.create({
   cards: {
     gap: 24,
   },
+  // Shown in place of the charts while Analytics is off in Settings.
+  offMessage: {
+    marginTop: 18,
+    fontFamily: fonts.body.regular,
+    fontSize: 16,
+    lineHeight: 22,
+    color: colors.deepOlive,
+    textAlign: 'center',
+  },
 });

@@ -17,6 +17,12 @@ jest.mock('../../../repositories/moodCheckInsRepository', () => ({
   saveCheckIn: (...args: unknown[]) => mockSaveCheckIn(...args),
 }));
 
+let mockAnalyticsDisabled = false;
+
+jest.mock('../../settings/services/analyticsPreferenceService', () => ({
+  loadAnalyticsDisabled: () => mockAnalyticsDisabled,
+}));
+
 const today = new Date(2026, 10, 28, 9, 0);
 
 // The labels and "n/5" are hidden from VoiceOver, which reads the slider
@@ -34,6 +40,24 @@ describe('MoodCheckInCard', () => {
   beforeEach(() => {
     mockGetCheckIn.mockReset().mockResolvedValue(null);
     mockSaveCheckIn.mockReset().mockResolvedValue(true);
+    mockAnalyticsDisabled = false;
+  });
+
+  it("doesn't save, and says so, while Analytics is off", async () => {
+    mockAnalyticsDisabled = true;
+    await render(<MoodCheckInCard today={today} />);
+
+    await fireEvent(slider('Focused'), 'accessibilityAction', {
+      nativeEvent: { actionName: 'increment' },
+    });
+    await fireEvent.press(button('Check in'));
+
+    expect(
+      await screen.findByText('Analytics are off, so your check-in wasn’t saved.'),
+    ).toBeTruthy();
+    expect(mockSaveCheckIn).not.toHaveBeenCalled();
+    expect(screen.queryByText('✓ Saved for today')).toBeNull();
+    expect(button('Check in')).toBeDisabled();
   });
 
   it("starts with nothing set when the student hasn't checked in today", async () => {

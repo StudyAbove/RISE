@@ -1,5 +1,6 @@
 import { format, parseISO } from 'date-fns';
 
+import { loadAnalyticsDisabled } from '../features/settings/services/analyticsPreferenceService';
 import { DEV_SKIP_AUTH } from '../lib/devFlags';
 import { supabase } from '../lib/supabase';
 
@@ -94,7 +95,7 @@ export async function getCheckIns(from: Date | null, to: Date): Promise<MoodChec
 /**
  * Saves the student's check-in for `day`, replacing any earlier one that day
  * (#63). Moods left out are saved as empty. Returns false when there's no one
- * signed in to save it for.
+ * signed in to save it for, or the student turned Analytics off.
  */
 export async function saveCheckIn(day: Date, ratings: MoodRatings): Promise<boolean> {
   const rated = MOODS.filter((mood) => ratings[mood] !== undefined);
@@ -107,7 +108,7 @@ export async function saveCheckIn(day: Date, ratings: MoodRatings): Promise<bool
     throw new Error('Each mood is rated from 1 to 5.');
   }
 
-  if (DEV_SKIP_AUTH) {
+  if (DEV_SKIP_AUTH || (await loadAnalyticsDisabled())) {
     return false;
   }
 

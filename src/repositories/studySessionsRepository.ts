@@ -1,3 +1,4 @@
+import { loadAnalyticsDisabled } from '../features/settings/services/analyticsPreferenceService';
 import { DEV_SKIP_AUTH } from '../lib/devFlags';
 import { supabase } from '../lib/supabase';
 
@@ -15,14 +16,18 @@ export type StudySessionInput = {
 
 /**
  * Saves a finished focus session (#49). Returns false when it's too short to
- * record. Supabase fills in the student, and row-level security only allows
- * their own assignments.
+ * record or the student turned Analytics off. Supabase fills in the student,
+ * and row-level security only allows their own assignments.
  */
 export async function recordStudySession(session: StudySessionInput): Promise<boolean> {
   const focusedSeconds = Math.floor(session.focusedSeconds);
 
   // With the dev login skip on, no one is signed in to save it for.
-  if (DEV_SKIP_AUTH || !(focusedSeconds >= MIN_RECORDED_SECONDS)) {
+  if (
+    DEV_SKIP_AUTH ||
+    !(focusedSeconds >= MIN_RECORDED_SECONDS) ||
+    (await loadAnalyticsDisabled())
+  ) {
     return false;
   }
 

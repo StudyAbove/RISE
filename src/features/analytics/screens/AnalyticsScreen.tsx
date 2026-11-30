@@ -9,11 +9,13 @@ import { useCurrentDate } from '../../../hooks/useCurrentDate';
 import { fetchCompletionDates } from '../../../repositories/assignmentsRepository';
 import { fetchStudySessions } from '../../../repositories/studySessionsRepository';
 import type { AnalyticsStackParamList } from '../../navigation/types';
+import { ANALYTICS_OFF_MESSAGE } from '../../settings/analyticsCopy';
 import { formatStudyTime } from '../../studySessions/utils/studyTime';
 import { MoodAndBreaksCard } from '../components/MoodAndBreaksCard';
 import { PeriodToggle } from '../components/PeriodToggle';
 import { StudyOverviewCard } from '../components/StudyOverviewCard';
 import { TimeByClassCard } from '../components/TimeByClassCard';
+import { useAnalyticsDisabled } from '../hooks/useAnalyticsDisabled';
 import { useDataOnFocus } from '../hooks/useDataOnFocus';
 import {
   getPeriodRange,
@@ -30,6 +32,9 @@ import { styles } from './AnalyticsScreen.styles';
  * studying compared with the period before, study time by class, and mood
  * trends with the Break tracker. Each loads on its own, so one failing
  * still shows the others.
+ *
+ * While the student has Analytics turned off in Settings, it says so in place
+ * of their progress, and loads none of it.
  */
 export function AnalyticsScreen() {
   const titleRef = useRef<Text>(null);
@@ -37,10 +42,13 @@ export function AnalyticsScreen() {
   const now = useCurrentDate();
   const [period, setPeriod] = useState<AnalyticsPeriod>('week');
 
-  const sessions = useDataOnFocus(fetchStudySessions, 'study time');
-  const completionDates = useDataOnFocus(fetchCompletionDates, 'completed assignments');
-  const moodCheckIns = useDataOnFocus(fetchAllMoodCheckIns, 'mood check-ins');
-  const breakSessions = useDataOnFocus(fetchAllBreakSessions, 'breaks');
+  const analyticsDisabled = useAnalyticsDisabled();
+  const analyticsOn = analyticsDisabled === false;
+
+  const sessions = useDataOnFocus(fetchStudySessions, 'study time', analyticsOn);
+  const completionDates = useDataOnFocus(fetchCompletionDates, 'completed assignments', analyticsOn);
+  const moodCheckIns = useDataOnFocus(fetchAllMoodCheckIns, 'mood check-ins', analyticsOn);
+  const breakSessions = useDataOnFocus(fetchAllBreakSessions, 'breaks', analyticsOn);
 
   const { label } = getPeriodRange(period, now);
   const summary = useMemo(
@@ -64,30 +72,36 @@ export function AnalyticsScreen() {
         titleRef={titleRef}
       />
 
-      <PeriodToggle value={period} onChange={setPeriod} style={styles.periodToggle} />
-      <Text style={styles.periodLabel}>{label}</Text>
+      {analyticsDisabled === null ? null : analyticsDisabled ? (
+        <Text style={styles.offMessage}>{ANALYTICS_OFF_MESSAGE}</Text>
+      ) : (
+        <>
+          <PeriodToggle value={period} onChange={setPeriod} style={styles.periodToggle} />
+          <Text style={styles.periodLabel}>{label}</Text>
 
-      <View style={styles.cards}>
-        <StudyOverviewCard
-          completed={{
-            value: completionDates === null ? null : String(summary.completedCount),
-            change: summary.completedChange,
-          }}
-          studyTime={{
-            value: sessions === null ? null : formatStudyTime(summary.averageStudySeconds),
-            change: summary.averageStudyChange,
-          }}
-          onPress={() => navigation.navigate('StudyTime', { period })}
-        />
+          <View style={styles.cards}>
+            <StudyOverviewCard
+              completed={{
+                value: completionDates === null ? null : String(summary.completedCount),
+                change: summary.completedChange,
+              }}
+              studyTime={{
+                value: sessions === null ? null : formatStudyTime(summary.averageStudySeconds),
+                change: summary.averageStudyChange,
+              }}
+              onPress={() => navigation.navigate('StudyTime', { period })}
+            />
 
-        <TimeByClassCard classes={sessions === null ? null : summary.timeByClass} />
+            <TimeByClassCard classes={sessions === null ? null : summary.timeByClass} />
 
-        <MoodAndBreaksCard
-          moodPoints={moodPoints}
-          breaks={breaks}
-          onPress={() => navigation.navigate('MoodBreaks', { period })}
-        />
-      </View>
+            <MoodAndBreaksCard
+              moodPoints={moodPoints}
+              breaks={breaks}
+              onPress={() => navigation.navigate('MoodBreaks', { period })}
+            />
+          </View>
+        </>
+      )}
     </TabScreenScrollView>
   );
 }

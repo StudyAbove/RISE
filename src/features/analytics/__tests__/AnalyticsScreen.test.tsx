@@ -36,10 +36,22 @@ jest.mock('../../../repositories/breakSessionsRepository', () => ({
   getBreakSessions: () => mockFetchBreakSessions(),
 }));
 
+const mockLoadAnalyticsDisabled = jest.fn();
+const mockFetchAnalyticsDisabled = jest.fn();
+jest.mock('../../settings/services/analyticsPreferenceService', () => ({
+  loadAnalyticsDisabled: () => mockLoadAnalyticsDisabled(),
+  fetchAnalyticsDisabled: () => mockFetchAnalyticsDisabled(),
+}));
+
+const OFF_MESSAGE =
+  'Analytics are off. If you want to track your study time, mood trends, and break breakdowns, go to settings';
+
 const bio = { id: 'bio', code: 'BIO 200', name: 'Biology', color: 'sage' };
 const hist = { id: 'hist', code: 'HIST 110', name: 'History', color: 'coral' };
 
 beforeEach(() => {
+  mockLoadAnalyticsDisabled.mockResolvedValue(false);
+  mockFetchAnalyticsDisabled.mockResolvedValue(false);
   // Sunday, November 15, 2026; the week began Monday, November 9.
   jest.useFakeTimers({ now: new Date(2026, 10, 15, 18, 0) });
   mockFetchStudySessions.mockReset().mockResolvedValue([
@@ -168,5 +180,38 @@ describe('AnalyticsScreen (#29)', () => {
         name: 'Assignments completed, 1, +1 from last week. Average Study Time, not available',
       }),
     ).toBeOnTheScreen();
+  });
+});
+
+describe('AnalyticsScreen: Analytics turned off in Settings', () => {
+  it('says Analytics are off instead of showing progress, and loads none of it', async () => {
+    mockLoadAnalyticsDisabled.mockResolvedValue(true);
+    mockFetchAnalyticsDisabled.mockResolvedValue(true);
+    await renderAnalytics();
+
+    expect(await screen.findByText(OFF_MESSAGE)).toBeOnTheScreen();
+    expect(screen.queryByRole('tab', { name: 'Week' })).toBeNull();
+    expect(screen.queryByRole('button', { name: WEEK_CARD })).toBeNull();
+    expect(mockFetchStudySessions).not.toHaveBeenCalled();
+    expect(mockFetchCompletionDates).not.toHaveBeenCalled();
+    expect(mockFetchMoodCheckIns).not.toHaveBeenCalled();
+    expect(mockFetchBreakSessions).not.toHaveBeenCalled();
+  });
+
+  it('shows progress again once the profile says Analytics is back on', async () => {
+    mockLoadAnalyticsDisabled.mockResolvedValue(true);
+    mockFetchAnalyticsDisabled.mockResolvedValue(false);
+    await renderAnalytics();
+
+    expect(await screen.findByRole('button', { name: WEEK_CARD })).toBeOnTheScreen();
+    expect(screen.queryByText(OFF_MESSAGE)).toBeNull();
+  });
+
+  it('hides progress once the profile says Analytics was turned off elsewhere', async () => {
+    mockFetchAnalyticsDisabled.mockResolvedValue(true);
+    await renderAnalytics();
+
+    expect(await screen.findByText(OFF_MESSAGE)).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: WEEK_CARD })).toBeNull();
   });
 });
