@@ -8,6 +8,7 @@ import {
 
 const mockStore = new Map<string, string>();
 const mockUpsert = jest.fn();
+const mockAssignmentLookup = jest.fn();
 let mockUserId: string | null = 'student-a';
 
 jest.mock('../../lib/devFlags', () => ({
@@ -26,6 +27,13 @@ jest.mock('../../lib/supabase', () => ({
     },
     from: jest.fn(() => ({
       upsert: (...args: unknown[]) => mockUpsert(...args),
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            maybeSingle: () => mockAssignmentLookup(),
+          }),
+        }),
+      }),
     })),
   },
 }));
@@ -205,5 +213,128 @@ describe('persistent break retries (#69)', () => {
 
     expect(await flushPendingBreakSessions()).toBe(1);
     expect(pending()).toEqual([]);
+  });
+});
+describe('permanently rejected breaks', () => {
+  beforeEach(() => {
+    mockAssignmentLookup.mockReset();
+    mockAssignmentLookup.mockResolvedValue({
+      data: null,
+      error: null,
+    });
+  });
+
+  function rejected() {
+    return JSON.parse(
+      mockStore.get('rise:rejected-breaks:v1:student-a') ?? '[]',
+    );
+  }
+
+  it('preserves a permanently rejected break and uploads the next valid one', async () => {
+    queueBreakSession(row('invalid-break'));
+    queueBreakSession(row('valid-break'));
+
+    mockUpsert.mockResolvedValueOnce({
+      error: { code: '23503', message: 'Foreign key violation' },
+    });
+
+    expect(await flushPendingBreakSessions()).toBe(1);
+    expect(mockUpsert).toHaveBeenCalledTimes(2);
+    expect(mockUpsert.mock.calls[1][0].client_session_id)
+      .toBe('valid-break');
+    expect(pending()).toEqual([]);
+    expect(rejected()).toEqual([
+      expect.objectContaining({
+        row: row('invalid-break'),
+        reason: '23503',
+      }),
+    ]);
+
+    expect(await flushPendingBreakSessions()).toBe(0);
+    expect(mockUpsert).toHaveBeenCalledTimes(2);
+    expect(rejected()).toHaveLength(1);
+  });
+
+  it('handles a deleted assignment rejected by the ownership policy', async () => {
+    queueBreakSession(row('deleted-assignment-break'));
+    queueBreakSession(row('valid-break'));
+
+    mockUpsert.mockResolvedValueOnce({
+      error: { code: '42501', message: 'Policy rejected the row' },
+    });
+
+    expect(await flushPendingBreakSessions()).toBe(1);
+    expect(mockAssignmentLookup).toHaveBeenCalledTimes(1);
+    expect(pending()).toEqual([]);
+    expect(rejected()[0]).toMatchObject({
+      row: row('deleted-assignment-break'),
+      reason: 'assignment_unavailable',
+    });
+    expect(mockUpsert.mock.calls[1][0].client_session_id)
+      .toBe('valid-break');
+  });
+
+  it('keeps permission failures retryable when the assignment still exists', async () => {
+    queueBreakSession(row());
+    mockAssignmentLookup.mockResolvedValueOnce({
+      data: { id: 'assignment-a' },
+      error: null,
+    });
+    mockUpsert.mockResolvedValueOnce({
+      error: { code: '42501' },
+    });
+
+    expect(await flushPendingBreakSessions()).toBe(0);
+    expect(pending()).toEqual([row()]);
+    expect(rejected()).toEqual([]);
+  });
+
+  it('does not assume an assignment is deleted when its lookup fails', async () => {
+    queueBreakSession(row());
+    mockAssignmentLookup.mockResolvedValueOnce({
+      data: null,
+      error: new Error('Network unavailable'),
+    });
+    mockUpsert.mockResolvedValueOnce({
+      error: { code: '42501' },
+    });
+
+    expect(await flushPendingBreakSessions()).toBe(0);
+    expect(pending()).toEqual([row()]);
+    expect(rejected()).toEqual([]);
+  });
+
+  it('keeps temporary failures in pending instead of marking them rejected', async () => {
+    queueBreakSession(row('break-1'));
+    queueBreakSession(row('break-2'));
+    mockUpsert.mockResolvedValueOnce({
+      error: { code: '08006', message: 'Connection failure' },
+    });
+
+    expect(await flushPendingBreakSessions()).toBe(0);
+    expect(pending()).toHaveLength(2);
+    expect(rejected()).toEqual([]);
+
+    expect(await flushPendingBreakSessions()).toBe(2);
+    expect(pending()).toEqual([]);
+  });
+
+  it('does not remove a rejected record if preserving it locally fails', async () => {
+    queueBreakSession(row('invalid-break'));
+    queueBreakSession(row('valid-break'));
+    mockUpsert.mockResolvedValueOnce({
+      error: { code: '23514' },
+    });
+
+    jest.mocked(Storage.setItemSync).mockImplementationOnce(() => {
+      throw new Error('Storage unavailable');
+    });
+
+    expect(await flushPendingBreakSessions()).toBe(0);
+    expect(pending()).toEqual([
+      row('invalid-break'),
+      row('valid-break'),
+    ]);
+    expect(rejected()).toEqual([]);
   });
 });

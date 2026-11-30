@@ -64,6 +64,110 @@ export function queueBreakSession(row: PendingBreakRow): void {
   );
 }
 
+type RejectedBreak = {
+  row: PendingBreakRow;
+  reason: string;
+  rejectedAt: string;
+};
+
+/** Preserve rejected records separately before removing them from pending. */
+function preserveRejectedBreak(
+  row: PendingBreakRow,
+  reason: string,
+): void {
+  const key = `rise:rejected-breaks:v1:${row.user_id}`;
+  const saved = Storage.getItemSync(key);
+  const parsed: unknown = saved ? JSON.parse(saved) : [];
+
+  if (
+    !Array.isArray(parsed) ||
+    !parsed.every(
+      (entry) =>
+        entry !== null &&
+        typeof entry === 'object' &&
+        entry.row !== null &&
+        typeof entry.row === 'object' &&
+        entry.row.user_id === row.user_id &&
+        typeof entry.row.client_session_id === 'string',
+    )
+  ) {
+    throw new Error('Could not read rejected break records.');
+  }
+
+  const rejected = parsed as RejectedBreak[];
+
+  if (
+    !rejected.some(
+      (entry) =>
+        entry.row.client_session_id === row.client_session_id,
+    )
+  ) {
+    Storage.setItemSync(
+      key,
+      JSON.stringify([
+        ...rejected,
+        { row, reason, rejectedAt: new Date().toISOString() },
+      ]),
+    );
+  }
+
+  // Re-read to preserve any breaks queued during the request.
+  Storage.setItemSync(
+    storageKey(row.user_id),
+    JSON.stringify(
+      readPending(row.user_id).filter(
+        (entry) =>
+          entry.client_session_id !== row.client_session_id,
+      ),
+    ),
+  );
+}
+
+async function permanentRejectionReason(
+  row: PendingBreakRow,
+  error: unknown,
+): Promise<string | null> {
+  const code =
+    error !== null &&
+    typeof error === 'object' &&
+    'code' in error &&
+    typeof error.code === 'string'
+      ? error.code
+      : null;
+
+  // These reject this record's references or values.
+  if (
+    code !== null &&
+    ['23503', '23514', '23502', '22P02', '22007', '22008', '22003']
+      .includes(code)
+  ) {
+    return code;
+  }
+
+  // A deleted assignment may fail the ownership policy before its
+  // foreign-key check. A permission error alone is not enough evidence.
+  if (code === '42501') {
+    const { data, error: lookupError } = await supabase
+      .from('assignments')
+      .select('id')
+      .eq('id', row.assignment_id)
+      .eq('user_id', row.user_id)
+      .maybeSingle();
+
+    if (lookupError || data !== null) return null;
+
+    const { data: auth, error: authError } =
+      await supabase.auth.getSession();
+
+    if (!authError && auth.session?.user.id === row.user_id) {
+      return 'assignment_unavailable';
+    }
+  }
+
+  // Unknown, connection, and authentication failures remain retryable.
+  return null;
+}
+
 async function uploadPending(userId: string): Promise<number> {
   let uploaded = 0;
 
@@ -82,7 +186,16 @@ async function uploadPending(userId: string): Promise<number> {
         },
       );
 
-      if (error) break;
+      if (error) {
+        const reason = await permanentRejectionReason(row, error);
+
+        if (reason !== null) {
+          preserveRejectedBreak(row, reason);
+          continue;
+        }
+
+        break;
+      }
 
       // Re-read so breaks added during this upload are preserved.
       const remaining = readPending(userId).filter(
