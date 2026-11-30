@@ -1,3 +1,4 @@
+import { usePendingBreakSync } from '../../../hooks/usePendingBreakSync';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 
 import { BottomNavBar } from '../components/BottomNavBar';
@@ -18,6 +19,7 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
  * pops back to its main page.
  */
 export function MainTabNavigator() {
+  usePendingBreakSync();
   return (
     <Tab.Navigator
       initialRouteName="Home"

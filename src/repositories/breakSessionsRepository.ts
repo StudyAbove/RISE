@@ -1,3 +1,7 @@
+import {
+  flushPendingBreakSessions,
+  queueBreakSession,
+} from './pendingBreakSessions';
 import { DEV_SKIP_AUTH } from '../lib/devFlags';
 import { supabase } from '../lib/supabase';
 
@@ -28,7 +32,7 @@ type BreakSessionRow = {
   duration_seconds: number;
 };
 
-/** Save actual break time. Repeated saves of the same break are ignored. */
+/** Persist actual break time locally, then attempt upload without blocking. */
 export async function recordBreakSession(
   session: BreakSessionInput,
 ): Promise<boolean> {
@@ -57,23 +61,30 @@ export async function recordBreakSession(
   // Opening and immediately leaving a break adds no recorded time.
   if (seconds < 1) return false;
 
-  const { error } = await supabase.from('break_sessions').upsert(
-    {
-      client_session_id: session.clientSessionId,
-      assignment_id: session.assignmentId,
-      break_type: session.breakType,
-      started_at: session.startedAt.toISOString(),
-      ended_at: session.endedAt.toISOString(),
-      duration_seconds: seconds,
-    },
-    {
-      onConflict: 'user_id,client_session_id',
-      ignoreDuplicates: true,
-    },
-  );
+  const { data, error } = await supabase.auth.getSession();
 
   if (error) throw error;
 
+  const userId = data.session?.user.id;
+  if (!userId) return false;
+
+  // Persist before uploading, so a network failure cannot lose this break.
+  queueBreakSession({
+    user_id: userId,
+    client_session_id: session.clientSessionId,
+    assignment_id: session.assignmentId,
+    break_type: session.breakType,
+    started_at: session.startedAt.toISOString(),
+    ended_at: session.endedAt.toISOString(),
+    duration_seconds: seconds,
+  });
+
+  // Returning to studying does not wait for the network.
+  void flushPendingBreakSessions().catch((error: unknown) => {
+    console.log('Break upload deferred:', error);
+  });
+
+  // True means safely stored locally, even if upload is still pending.
   return true;
 }
 
@@ -82,6 +93,8 @@ export async function getBreakSessions(
   since?: Date,
 ): Promise<BreakSession[]> {
   if (DEV_SKIP_AUTH) return [];
+
+  await flushPendingBreakSessions();
 
   const rows: BreakSessionRow[] = [];
   const pageSize = 500;
