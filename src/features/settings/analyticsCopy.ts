@@ -14,3 +14,7 @@ export const ANALYTICS_WARNING =
 export const ANALYTICS_OFF_MESSAGE =
   'Analytics are off. If you want to track your study time, mood trends, ' +
   'and break breakdowns, go to settings';
+
+/** Shown on Home's mood check-in when it isn't saved because Analytics is off. */
+export const MOOD_NOT_SAVED_MESSAGE =
+  'Analytics are off, so your check-in wasn’t saved.';
