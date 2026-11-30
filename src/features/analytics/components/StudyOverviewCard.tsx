@@ -40,8 +40,8 @@ function describe(label: string, { value, change }: Stat) {
 }
 
 /**
- * Assignments completed and time spent studying, side by side on one card
- * (#29). Tapping it opens the Study time page.
+ * Assignments completed and average study time per day, side by side on
+ * one card (#29). Tapping it opens the Study Time page.
  */
 export function StudyOverviewCard({
   completed,
@@ -55,8 +55,8 @@ export function StudyOverviewCard({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${describe('Assignments completed', completed)}. ${describe('Total Study Time', studyTime)}`}
-      accessibilityHint="Opens Study time"
+      accessibilityLabel={`${describe('Assignments completed', completed)}. ${describe('Average Study Time', studyTime)}`}
+      accessibilityHint="Opens Study Time"
       onPress={onPress}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
@@ -68,7 +68,7 @@ export function StudyOverviewCard({
       <View style={styles.divider} />
       <StatHalf
         icon={<ClockIcon width={26} height={26} />}
-        label="Total Study Time"
+        label="Average Study Time"
         stat={studyTime}
       />
       <View style={styles.chevron}>

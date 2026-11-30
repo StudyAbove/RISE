@@ -2,29 +2,34 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline } from 'react-native-svg';
 
-import { MOODS } from '../../../repositories/moodCheckInsRepository';
 import { analyticsColors, colors } from '../../../theme/colors';
 import { fonts, textStyles } from '../../../theme/typography';
-import { nearestMood, type MoodPoint } from '../utils/moodTrends';
+import { MOOD_SCORE_MAX, MOOD_SCORE_MIN, type MoodPoint } from '../utils/moodTrends';
 
-export const MOOD_LABELS = { low: 'Low', neutral: 'Neutral', good: 'Good', fantastic: 'Fantastic' } as const;
+// Down the side of the large chart, evenly spaced from 1 to 10, top first.
+const LEVELS = [
+  { score: 10, label: 'Fantastic' },
+  { score: 7, label: 'Good' },
+  { score: 4, label: 'Neutral' },
+  { score: 1, label: 'Low' },
+];
 
 const DOT_RADIUS = 4;
 const AXIS_LINE_HEIGHT = 14;
 
-/** Read aloud for the chart, e.g. "Monday: Low, Tuesday: no check-in". */
+/** Read aloud for the chart, e.g. "Monday: 7 out of 10, Tuesday: no check-in". */
 export function describeMoodPoints(points: MoodPoint[] | null): string {
   if (!(points ?? []).some((point) => point.value !== null)) return 'No check-ins yet';
 
   return (points ?? [])
     .map((point) =>
-      `${point.name}: ${point.value === null ? 'no check-in' : MOOD_LABELS[nearestMood(point.value)]}`,
+      `${point.name}: ${point.value === null ? 'no check-in' : `${Math.round(point.value)} out of 10`}`,
     )
     .join(', ');
 }
 
 /**
- * The Mood trends line, from Low to Fantastic (#29). Small and bare on the
+ * The Mood trends line, one dot per day from 1 (Low) to 10 (Fantastic) (#29). Small and bare on the
  * overview; large on Moods & Breaks, with the mood levels, guide lines and
  * full day names.
  */
@@ -44,7 +49,8 @@ export function MoodChart({
   const columnWidth = points && points.length > 0 ? width / points.length : 0;
   const x = (index: number) => columnWidth * (index + 0.5);
   const y = (value: number) =>
-    DOT_RADIUS + (1 - value / (MOODS.length - 1)) * (height - DOT_RADIUS * 2);
+    DOT_RADIUS +
+    (1 - (value - MOOD_SCORE_MIN) / (MOOD_SCORE_MAX - MOOD_SCORE_MIN)) * (height - DOT_RADIUS * 2);
 
   const plotted = (points ?? [])
     .map((point, index) => ({ ...point, index }))
@@ -62,9 +68,9 @@ export function MoodChart({
             },
           ]}
         >
-          {[...MOODS].reverse().map((mood) => (
-            <Text key={mood} style={styles.axisLabel}>
-              {MOOD_LABELS[mood]}
+          {LEVELS.map((level) => (
+            <Text key={level.score} style={styles.axisLabel}>
+              {level.label}
             </Text>
           ))}
         </View>
@@ -75,13 +81,13 @@ export function MoodChart({
           {width > 0 && (
             <Svg width={width} height={height}>
               {large &&
-                MOODS.map((_, value) => (
+                LEVELS.map((level) => (
                   <Line
-                    key={value}
+                    key={level.score}
                     x1={0}
                     x2={width}
-                    y1={y(value)}
-                    y2={y(value)}
+                    y1={y(level.score)}
+                    y2={y(level.score)}
                     stroke={analyticsColors.gridLine}
                     strokeWidth={1}
                   />

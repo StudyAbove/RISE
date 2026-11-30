@@ -47,6 +47,8 @@ export function useHomeData() {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [eventMinutesByDay, setEventMinutesByDay] = useState<Map<number, number>>(new Map());
   const [status, setStatus] = useState<HomeDataStatus>('loading');
+  // For the streak counter's tracking setting (#15).
+  const [userId, setUserId] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -63,6 +65,8 @@ export function useHomeData() {
             setStatus('signedOut');
             return;
           }
+
+          setUserId(data.session.user.id);
 
           const [loaded, eventMinutes] = await Promise.all([
             fetchAssignments(),
@@ -115,5 +119,5 @@ export function useHomeData() {
     }, []),
   );
 
-  return { status, assignments, eventMinutesByDay };
+  return { status, assignments, eventMinutesByDay, userId };
 }

@@ -142,7 +142,7 @@ function addTopicRow(container, value = {}, evidence = '') {
 function render(flow) {
   content.replaceChildren();
   if (!flow?.courses?.length) {
-    content.append(el('h1', {}, 'Find a class syllabus'), el('p', {}, 'On a Canvas page, choose Manually Type or AI Pull to start. Then follow the prompts here.'));
+    content.append(el('h1', {}, 'Find a class syllabus'), el('p', {}, 'Choose Manual Input or AI Extract To Start on a Canvas page, then follow the prompts here.'));
     return;
   }
   const course = flow.courses[flow.index];
@@ -165,7 +165,9 @@ function render(flow) {
 
   content.append(el('div', { class: 'step' }, `CLASS ${flow.index + 1} OF ${flow.courses.length}`));
   const courseTitle = el('h1', { class: 'course-title' }, course.name);
-  if (flow.mode === 'manual') {
+  // Manual Input always offers the skip button; AI Extract offers it on the
+  // review form, since the automatic scan skips the "Not posted yet" step.
+  if (flow.mode === 'manual' || flow.status === 'review') {
     const titleRow = el('div', { class: 'course-title-row' });
     titleRow.append(courseTitle, makeSkipButton('manual-skip', 'Syllabus not Posted'));
     content.append(titleRow);

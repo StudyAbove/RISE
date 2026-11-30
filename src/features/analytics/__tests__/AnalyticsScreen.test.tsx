@@ -28,8 +28,7 @@ jest.mock('../../../repositories/assignmentsRepository', () => ({
 
 const mockFetchMoodCheckIns = jest.fn();
 jest.mock('../../../repositories/moodCheckInsRepository', () => ({
-  ...jest.requireActual('../../../repositories/moodCheckInsRepository'),
-  fetchMoodCheckIns: () => mockFetchMoodCheckIns(),
+  getCheckIns: () => mockFetchMoodCheckIns(),
 }));
 
 const mockFetchBreakSessions = jest.fn();
@@ -59,9 +58,8 @@ beforeEach(() => {
     { breakType: 'hydrate', startedAt: new Date(2026, 10, 11), durationSeconds: 5 * 60 },
   ]);
   mockFetchMoodCheckIns.mockReset().mockResolvedValue([
-    { mood: 'low', checkedInAt: new Date(2026, 10, 9, 8) },
-    { mood: 'fantastic', checkedInAt: new Date(2026, 10, 11, 8) },
-    { mood: 'neutral', checkedInAt: new Date(2026, 10, 11, 20) },
+    { day: new Date(2026, 10, 9), ratings: { stressed: 5, tired: 5, anxious: 5, focused: 1, motivated: 1 } },
+    { day: new Date(2026, 10, 11), ratings: { stressed: 2, focused: 4, motivated: 4 } },
   ]);
 });
 
@@ -78,7 +76,7 @@ async function renderAnalytics() {
 }
 
 const WEEK_CARD =
-  'Assignments completed, 1, +1 from last week. Total Study Time, 5h 55m, +5h 55m from last week';
+  'Assignments completed, 1, +1 from last week. Average Study Time, 50m, +50m from last week';
 
 describe('AnalyticsScreen (#29)', () => {
   it("shows this week's numbers on one card, time by class and mood trends", async () => {
@@ -91,13 +89,14 @@ describe('AnalyticsScreen (#29)', () => {
     expect(screen.getByRole('tab', { name: 'Week', selected: true })).toBeOnTheScreen();
     expect(
       await screen.findByLabelText(
-        'Mood Trends. Monday: Low, Tuesday: no check-in, Wednesday: Good, Thursday: no check-in, ' +
+        'Mood Trends. Monday: 1 out of 10, Tuesday: no check-in, Wednesday: 8 out of 10, Thursday: no check-in, ' +
           'Friday: no check-in, Saturday: no check-in, Sunday: no check-in',
       ),
     ).toBeOnTheScreen();
     // The overview's chart is bare: no mood levels down the side.
     expect(screen.queryByText('Fantastic')).toBeNull();
     expect(screen.queryByText('Low')).toBeNull();
+    expect(mockFetchMoodCheckIns).toHaveBeenCalled();
   });
 
   it('switches to Month and Total', async () => {
@@ -108,14 +107,14 @@ describe('AnalyticsScreen (#29)', () => {
     expect(screen.getByText('November 2026')).toBeOnTheScreen();
     expect(
       screen.getByRole('button', {
-        name: 'Assignments completed, 1, +1 from last month. Total Study Time, 5h 55m, +5h 55m from last month',
+        name: 'Assignments completed, 1, +1 from last month. Average Study Time, 23m, +23m from last month',
       }),
     ).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Total' }));
     expect(screen.getByText('All time')).toBeOnTheScreen();
     expect(
-      screen.getByRole('button', { name: 'Assignments completed, 2. Total Study Time, 6h 55m' }),
+      screen.getByRole('button', { name: 'Assignments completed, 2. Average Study Time, 15m' }),
     ).toBeOnTheScreen();
     expect(screen.getByLabelText('HIST 110, 3h 10m')).toBeOnTheScreen();
   });
@@ -126,7 +125,7 @@ describe('AnalyticsScreen (#29)', () => {
 
     await fireEvent.press(await screen.findByRole('button', { name: /^Assignments completed, 1/ }));
 
-    expect(await screen.findByRole('header', { name: 'Total Study Time' })).toBeOnTheScreen();
+    expect(await screen.findByRole('header', { name: 'Study Time' })).toBeOnTheScreen();
     expect(screen.getByRole('tab', { name: 'Month', selected: true })).toBeOnTheScreen();
     expect(await screen.findByText('Weekly study time')).toBeOnTheScreen();
 
@@ -139,7 +138,7 @@ describe('AnalyticsScreen (#29)', () => {
 
     const card = await screen.findByRole('button', {
       name:
-        'Mood & Break Trends. Monday: Low, Tuesday: no check-in, Wednesday: Good, Thursday: no check-in, ' +
+        'Mood & Break Trends. Monday: 1 out of 10, Tuesday: no check-in, Wednesday: 8 out of 10, Thursday: no check-in, ' +
         'Friday: no check-in, Saturday: no check-in, Sunday: no check-in. ' +
         'Total break time, 20m, −67% from last week. Total breaks, 2',
     });
@@ -167,7 +166,7 @@ describe('AnalyticsScreen (#29)', () => {
 
     expect(
       await screen.findByRole('button', {
-        name: 'Assignments completed, 1, +1 from last week. Total Study Time, not available',
+        name: 'Assignments completed, 1, +1 from last week. Average Study Time, not available',
       }),
     ).toBeOnTheScreen();
   });

@@ -12,8 +12,7 @@ jest.mock('react-native-safe-area-context', () => ({
 
 const mockFetchMoodCheckIns = jest.fn();
 jest.mock('../../../repositories/moodCheckInsRepository', () => ({
-  ...jest.requireActual('../../../repositories/moodCheckInsRepository'),
-  fetchMoodCheckIns: () => mockFetchMoodCheckIns(),
+  getCheckIns: () => mockFetchMoodCheckIns(),
 }));
 
 const mockFetchBreakSessions = jest.fn();
@@ -28,8 +27,8 @@ beforeEach(() => {
   // Sunday, November 15, 2026; the week began Monday, November 9.
   jest.useFakeTimers({ now: new Date(2026, 10, 15, 18, 0) });
   mockFetchMoodCheckIns.mockReset().mockResolvedValue([
-    { mood: 'neutral', checkedInAt: new Date(2026, 10, 9, 9) },
-    { mood: 'fantastic', checkedInAt: new Date(2026, 10, 15, 9) },
+    { day: new Date(2026, 10, 9), ratings: { stressed: 3, focused: 3 } },
+    { day: new Date(2026, 10, 15), ratings: { stressed: 1, tired: 1, anxious: 1, focused: 5, motivated: 5 } },
   ]);
   mockFetchBreakSessions.mockReset().mockResolvedValue([
     { breakType: 'stretch', startedAt: new Date(2026, 10, 2), durationSeconds: 20 * 60 },
@@ -60,8 +59,8 @@ describe('MoodBreaksScreen (#29)', () => {
     expect(screen.getByRole('header', { name: 'Moods & Breaks' })).toBeOnTheScreen();
     expect(
       await screen.findByLabelText(
-        'Mood Trends. Monday: Neutral, Tuesday: no check-in, Wednesday: no check-in, ' +
-          'Thursday: no check-in, Friday: no check-in, Saturday: no check-in, Sunday: Fantastic',
+        'Mood Trends. Monday: 6 out of 10, Tuesday: no check-in, Wednesday: no check-in, ' +
+          'Thursday: no check-in, Friday: no check-in, Saturday: no check-in, Sunday: 10 out of 10',
       ),
     ).toBeOnTheScreen();
     expect(screen.getByText('Mon')).toBeOnTheScreen();

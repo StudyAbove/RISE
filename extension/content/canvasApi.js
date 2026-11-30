@@ -18,6 +18,10 @@ const RiseCanvasApi = (() => {
   const MAX_SYLLABUS_DOCUMENT_BYTES = 8 * 1024 * 1024;
   const COURSE_INFO_FILE_NAME = /syllabus|course.?info|overview|grading|assessment|office.?hours|late.?work|attendance|class.?polic|schedule|instructor|professor|contact/i;
 
+  // Files attached to an assignment's description that Rise reads (#200).
+  const MAX_ASSIGNMENT_FILES = 3;
+  const ASSIGNMENT_FILE_TYPES = ['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'docx', 'pptx'];
+
   /** Thrown when Canvas has no signed-in session to read with. */
   class CanvasSignedOutError extends Error {
     constructor() {
@@ -691,6 +695,121 @@ const RiseCanvasApi = (() => {
     }
   }
 
+  /**
+   * Canvas files linked or embedded in an assignment's description, e.g.
+   * `/courses/1/files/42?wrap=1` or an image at `/files/42/preview` (#200).
+   */
+  function findFileIds(html) {
+    if (!html) return [];
+    const ids = [...html.matchAll(/(?:href|src|data-api-endpoint)="[^"]*\/files\/(\d+)/g)].map((match) => match[1]);
+    return [...new Set(ids)].slice(0, MAX_ASSIGNMENT_FILES);
+  }
+
+  /** Downloads one attached file, or returns null if Rise can't read its type. */
+  async function downloadAssignmentFile(origin, fileId) {
+    const file = await getCanvasObject(origin, `/api/v1/files/${encodeURIComponent(fileId)}`, 'attached file');
+    const name = String(file.display_name || file.filename || `file-${fileId}`);
+    const extension = name.toLowerCase().split('.').pop();
+
+    if (!ASSIGNMENT_FILE_TYPES.includes(extension) || !file.url || file.size > MAX_SYLLABUS_FILE_BYTES) {
+      return null;
+    }
+
+    const url = new URL(file.url, origin);
+    if (url.protocol !== 'https:') return null;
+
+    // Canvas file links carry their own access key and redirect to Canvas's
+    // file storage on another domain, which refuses requests sent with cookies.
+    // Try without them first, then with them for links that need the session.
+    let response = await fetch(url.href, { credentials: 'omit' }).catch(() => null);
+    if (!response?.ok && url.origin === origin) {
+      response = await fetch(url.href, { credentials: 'include' });
+    }
+    if (!response?.ok) throw new Error(`Canvas could not download "${name}" (HTTP ${response?.status ?? 'blocked'}).`);
+
+    const blob = await response.blob();
+    return blob.size && blob.size <= MAX_SYLLABUS_FILE_BYTES ? { name, blob } : null;
+  }
+
+  // Words a module item's title may have besides the assignment's, e.g.
+  // "Project 3 Instructions.pdf" for "Project 3" (#200).
+  const GENERIC_TITLE_WORDS = new Set([
+    'pdf', 'doc', 'docx', 'ppt', 'pptx', 'png', 'jpg', 'jpeg', 'instructions', 'instruction', 'guide',
+    'guidelines', 'details', 'description', 'prompt', 'handout', 'requirements', 'overview', 'assignment',
+    'brief', 'spec', 'specs', 'slides', 'file', 'page', 'info', 'and', 'the', 'for', 'of',
+  ]);
+
+  /** Lowercase words, with letters and numbers split: "Project3.pdf" → project, 3, pdf. */
+  function titleWords(title) {
+    return String(title || '').toLowerCase().match(/[a-z]+|\d+/g) || [];
+  }
+
+  /**
+   * True when a module item is about this assignment: it has the assignment's
+   * title as whole words in order, and its other words are generic or from the
+   * course code. "Project 3.pdf" matches "Project 3"; "Project 3 Peer Review"
+   * and "Project 30" don't.
+   */
+  function isAboutAssignment(itemTitle, assignmentTitle, courseWords) {
+    const item = titleWords(itemTitle);
+    const wanted = titleWords(assignmentTitle);
+    if (wanted.length === 0) return false;
+
+    for (let start = 0; start + wanted.length <= item.length; start++) {
+      if (!wanted.every((word, index) => item[start + index] === word)) continue;
+
+      const others = [...item.slice(0, start), ...item.slice(start + wanted.length)];
+      if (others.every((word) => GENERIC_TITLE_WORDS.has(word) || courseWords.has(word))) return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * For assignments with no description, the module pages and files about
+   * them, e.g. a "Project3" page for "Project 3" (#200). Looks in the
+   * assignment's own module when it's in one.
+   * Returns a map of Canvas assignment ID → source IDs ("123" or "page:slug").
+   */
+  async function findModuleSources(origin, courseId, assignments, courseCode = '') {
+    const modules = await getPaged(
+      origin,
+      `/api/v1/courses/${encodeURIComponent(courseId)}/modules?include[]=items&per_page=100`,
+    ).catch(() => []);
+    const courseWords = new Set(titleWords(courseCode));
+    const sources = new Map();
+
+    for (const assignment of assignments) {
+      const own = modules.filter((module) =>
+        (module.items || []).some((item) => item.type === 'Assignment' && String(item.content_id) === String(assignment.id)),
+      );
+
+      const ids = (own.length ? own : modules)
+        .flatMap((module) => module.items || [])
+        .filter((item) => isAboutAssignment(item.title, assignment.title, courseWords))
+        .map((item) => {
+          if (item.type === 'Page' && item.page_url) return `page:${item.page_url}`;
+          if (item.type === 'File' && item.content_id != null) return String(item.content_id);
+          return null;
+        })
+        .filter(Boolean);
+
+      if (ids.length) sources.set(String(assignment.id), [...new Set(ids)].slice(0, MAX_ASSIGNMENT_FILES));
+    }
+
+    return sources;
+  }
+
+  /** A course page's text, and the files linked inside it. */
+  async function readCoursePage(origin, courseId, pageUrl) {
+    const page = await getCanvasObject(
+      origin,
+      `/api/v1/courses/${encodeURIComponent(courseId)}/pages/${encodeURIComponent(pageUrl)}`,
+      'module page',
+    );
+    return { title: String(page.title || pageUrl), text: htmlToText(page.body, 20000), fileIds: findFileIds(page.body) };
+  }
+
   /** The student's current classes. */
   async function collectCourses(origin) {
     const courses = await getPaged(origin, '/api/v1/courses?enrollment_state=active&include[]=term&include[]=enrollments&per_page=100');
@@ -733,9 +852,13 @@ const RiseCanvasApi = (() => {
         pointsPossible: assignment.points_possible,
         htmlUrl: assignment.html_url,
         submitted: isSubmitted(assignment.submission),
+        // When it was turned in, so on-time work isn't dated by the sync (#175).
+        submittedAt: assignment.submission?.submitted_at ?? null,
+        submissionTypes: assignment.submission_types ?? null,
+        fileIds: findFileIds(assignment.description),
       })),
     };
   }
 
-  return { collect, collectCourses, findSyllabusSource, findHtmlSyllabus, findLikelySyllabusPath, collectSyllabusSources, downloadSyllabusAttachment };
+  return { collect, collectCourses, downloadAssignmentFile, findModuleSources, readCoursePage, findSyllabusSource, findHtmlSyllabus, findLikelySyllabusPath, collectSyllabusSources, downloadSyllabusAttachment };
 })();

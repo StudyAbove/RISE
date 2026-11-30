@@ -31,9 +31,10 @@ export type SavedEstimate = {
   kind: AssignmentKind;
 };
 
-// Same limits as the check on assignments.estimated_minutes.
+// The smallest time the database accepts, and the most one microtask plan
+// covers (12 tasks of up to 90 minutes), so every assignment can get one.
 const MIN_MINUTES = 5;
-const MAX_MINUTES = 6000;
+const MAX_MINUTES = 18 * 60;
 
 // With only a title there's nothing to size the work from, so plan on
 // 1 to 3 hours (#198).

@@ -8,7 +8,6 @@ import { TabScreenScrollView } from '../../../components/TabScreenScrollView';
 import { useCurrentDate } from '../../../hooks/useCurrentDate';
 import { fetchCompletionDates } from '../../../repositories/assignmentsRepository';
 import { fetchBreakSessions } from '../../../repositories/breakSessionsRepository';
-import { fetchMoodCheckIns } from '../../../repositories/moodCheckInsRepository';
 import { fetchStudySessions } from '../../../repositories/studySessionsRepository';
 import type { AnalyticsStackParamList } from '../../navigation/types';
 import { formatStudyTime } from '../../studySessions/utils/studyTime';
@@ -23,7 +22,7 @@ import {
   type AnalyticsPeriod,
 } from '../utils/analyticsPeriods';
 import { summarizeBreaks } from '../utils/breakSummary';
-import { summarizeMood } from '../utils/moodTrends';
+import { fetchAllMoodCheckIns, summarizeMood } from '../utils/moodTrends';
 import { styles } from './AnalyticsScreen.styles';
 
 /**
@@ -41,7 +40,7 @@ export function AnalyticsScreen() {
 
   const sessions = useDataOnFocus(fetchStudySessions, 'study time');
   const completionDates = useDataOnFocus(fetchCompletionDates, 'completed assignments');
-  const moodCheckIns = useDataOnFocus(fetchMoodCheckIns, 'mood check-ins');
+  const moodCheckIns = useDataOnFocus(fetchAllMoodCheckIns, 'mood check-ins');
   const breakSessions = useDataOnFocus(fetchBreakSessions, 'breaks');
 
   const { label } = getPeriodRange(period, now);
@@ -76,8 +75,8 @@ export function AnalyticsScreen() {
             change: summary.completedChange,
           }}
           studyTime={{
-            value: sessions === null ? null : formatStudyTime(summary.studySeconds),
-            change: summary.studyChange,
+            value: sessions === null ? null : formatStudyTime(summary.averageStudySeconds),
+            change: summary.averageStudyChange,
           }}
           onPress={() => navigation.navigate('StudyTime', { period })}
         />

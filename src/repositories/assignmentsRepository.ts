@@ -27,6 +27,11 @@ export type Assignment = {
   /** Opens the assignment in Canvas, for synced assignments. */
   htmlUrl: string | null;
   /**
+   * How Canvas says the work is turned in, e.g. ["online_upload"] or
+   * ["on_paper"] (#175). Null for RISE's own assignments and until the next sync.
+   */
+  submissionTypes?: string[] | null;
+  /**
    * Saved by the estimate-assignments function. Null until it runs; use
    * getAssignmentEstimate() to always get a time.
    */
@@ -52,6 +57,7 @@ type AssignmentRow = {
   id: string;
   title: string;
   description: string | null;
+  attachment_text: string | null;
   due_at: string | null;
   completed: boolean;
   completed_at: string | null;
@@ -59,6 +65,7 @@ type AssignmentRow = {
   course_id: string | null;
   points_possible: number | null;
   html_url: string | null;
+  submission_types: string[] | null;
   estimated_minutes: number | null;
   kind: AssignmentKind | null;
   courses: {
@@ -76,8 +83,21 @@ type AssignmentRow = {
   }[] | null;
 };
 
+/**
+ * The Canvas description plus any instructions read from its attached files
+ * (#200). Matches withAttachmentText in supabase/functions/_shared.
+ */
+function getDescription(row: AssignmentRow): string | null {
+  const description = row.description?.trim() || null;
+  const fromFiles = row.attachment_text?.trim();
+
+  if (!fromFiles) return description;
+
+  return [description, `From the attached files:\n${fromFiles}`].filter(Boolean).join('\n\n');
+}
+
 const ASSIGNMENT_COLUMNS =
-  'id, title, description, due_at, completed, completed_at, source, course_id, points_possible, html_url, estimated_minutes, kind, courses(name, code, color, sync_enabled), assignment_microtasks(id, title, position, estimated_minutes, completed)';
+  'id, title, description, attachment_text, due_at, completed, completed_at, source, course_id, points_possible, html_url, submission_types, estimated_minutes, kind, courses(name, code, color, sync_enabled), assignment_microtasks(id, title, position, estimated_minutes, completed)';
 
 function toMicrotaskSummaries(row: AssignmentRow): MicrotaskSummary[] {
   return (row.assignment_microtasks ?? [])
@@ -138,7 +158,7 @@ export async function fetchAssignments(): Promise<Assignment[]> {
       return {
         id: row.id,
         title: row.title,
-        description: row.description?.trim() || null,
+        description: getDescription(row),
         // Keep missing or invalid dates as null.
         dueAt:
           parsedDate && Number.isFinite(parsedDate.getTime())
@@ -159,6 +179,7 @@ export async function fetchAssignments(): Promise<Assignment[]> {
         courseTint: tint,
         pointsPossible: row.points_possible,
         htmlUrl: row.html_url,
+        submissionTypes: row.submission_types,
         estimatedMinutes: row.estimated_minutes,
         kind: row.kind,
         microtasks: toMicrotaskSummaries(row),
@@ -199,7 +220,7 @@ export async function fetchAssignmentById(
   return {
     id: row.id,
     title: row.title,
-    description: row.description?.trim() || null,
+    description: getDescription(row),
     // Keep missing or invalid dates as null.
     dueAt:
       parsedDate && Number.isFinite(parsedDate.getTime())
@@ -220,6 +241,7 @@ export async function fetchAssignmentById(
     courseTint: tint,
     pointsPossible: row.points_possible,
     htmlUrl: row.html_url,
+    submissionTypes: row.submission_types,
     estimatedMinutes: row.estimated_minutes,
     kind: row.kind,
     microtasks: toMicrotaskSummaries(row),

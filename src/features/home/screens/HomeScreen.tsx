@@ -5,11 +5,13 @@ import { useNavigation } from '@react-navigation/native';
 import { TabScreenScrollView } from '../../../components/TabScreenScrollView';
 import { useCurrentDate } from '../../../hooks/useCurrentDate';
 import { HELP_OPTION_SCREENS, HelpPopup, type HelpOption } from '../../help/components/HelpPopup';
+import { MoodCheckInCard } from '../../mood/components/MoodCheckInCard';
 import { HighPriorityTasks } from '../components/HighPriorityTasks';
 import { HomeHeader } from '../components/HomeHeader';
 import { HomeSkyBackdrop } from '../components/HomeSkyBackdrop';
 import { WeeklyForecastCard } from '../components/WeeklyForecastCard';
 import { useHomeData } from '../hooks/useHomeData';
+import { useStreakTracking } from '../../streak/hooks/useStreakTracking';
 import { calculateStreak } from '../../streak/utils/streak';
 import { useStudentFirstName } from '../hooks/useStudentFirstName';
 import { getTimeOfDay } from '../utils/greeting';
@@ -22,20 +24,21 @@ import { buildWeeklyForecast } from '../utils/weeklyForecast';
 // How far the sky picture extends below the date, so the date sits on the hills.
 const SKY_OVERLAP_BELOW_DATE = 8;
 
-// Main page of the Home tab. The mood check-in below the tasks comes in
-// its own story.
+// Main page of the Home tab.
 export function HomeScreen() {
   const greetingRef = useRef<Text>(null);
   const date = useCurrentDate();
   const firstName = useStudentFirstName();
-  const { status, assignments, eventMinutesByDay } = useHomeData();
+  const { status, assignments, eventMinutesByDay, userId } = useHomeData();
+  // Frozen while streak tracking is turned off (#15).
+  const { tracking } = useStreakTracking(userId);
 
   const streakCount = useMemo(
     () =>
       status === 'ready'
-        ? calculateStreak(assignments, date).current
+        ? calculateStreak(assignments, date, tracking.pausedPeriods).current
         : null,
-    [assignments, date, status],
+    [assignments, date, status, tracking.pausedPeriods],
   );
 
   const forecast = useMemo(
@@ -100,6 +103,8 @@ export function HomeScreen() {
           )}
         />
       )}
+      {/* Below the tasks, as in Figma (#63). */}
+      {status !== 'signedOut' && <MoodCheckInCard today={date} />}
 
       <HelpPopup
         visible={helpVisible}

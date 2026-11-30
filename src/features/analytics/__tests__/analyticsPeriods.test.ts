@@ -65,8 +65,9 @@ describe('summarizeAnalytics (#29)', () => {
 
     expect(summary.completedCount).toBe(3);
     expect(summary.completedChange).toEqual({ direction: 'up', text: '+2 from last week' });
-    expect(summary.studySeconds).toBe(140 * 60);
-    expect(summary.studyChange).toEqual({ direction: 'up', text: '+17% from last week' });
+    // 2h 20m over the 7 days so far, against 2h last week.
+    expect(summary.averageStudySeconds).toBe(20 * 60);
+    expect(summary.averageStudyChange).toEqual({ direction: 'up', text: '+18% from last week' });
   });
 
   it('splits study time by class, most first, with time not tied to a class last', () => {
@@ -83,17 +84,19 @@ describe('summarizeAnalytics (#29)', () => {
     const summary = summarizeAnalytics('month', NOW, sessions, completions);
 
     expect(summary.completedCount).toBe(4);
-    expect(summary.studySeconds).toBe(860 * 60);
-    expect(summary.studyChange?.text).toBe('+14h 20m from last month');
+    // 14h 20m over the 15 days so far this month.
+    expect(summary.averageStudySeconds).toBe((860 * 60) / 15);
+    expect(summary.averageStudyChange?.text).toBe('+57m from last month');
   });
 
   it('counts everything for Total without a comparison', () => {
     const summary = summarizeAnalytics('total', NOW, sessions, completions);
 
     expect(summary.completedCount).toBe(4);
-    expect(summary.studySeconds).toBe(920 * 60);
+    // Averaged from the first session, October 20, through today: 27 days.
+    expect(summary.averageStudySeconds).toBe((920 * 60) / 27);
     expect(summary.completedChange).toBeNull();
-    expect(summary.studyChange).toBeNull();
+    expect(summary.averageStudyChange).toBeNull();
   });
 
   it('shows drops and no change', () => {
@@ -104,13 +107,13 @@ describe('summarizeAnalytics (#29)', () => {
       [],
     );
 
-    expect(summary.studyChange).toEqual({ direction: 'down', text: '−25% from last week' });
+    expect(summary.averageStudyChange).toEqual({ direction: 'down', text: '−25% from last week' });
     expect(summary.completedChange).toEqual({ direction: 'same', text: 'Same as last week' });
   });
 
-  it('shows the time added when there was none to compare with', () => {
+  it('shows the daily time added when there was none to compare with', () => {
     const summary = summarizeAnalytics('week', NOW, [session(new Date(2026, 10, 10), 45)], []);
 
-    expect(summary.studyChange).toEqual({ direction: 'up', text: '+45m from last week' });
+    expect(summary.averageStudyChange).toEqual({ direction: 'up', text: '+6m from last week' });
   });
 });

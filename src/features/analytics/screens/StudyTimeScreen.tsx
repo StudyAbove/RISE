@@ -49,7 +49,7 @@ export function StudyTimeScreen({ route }: Props) {
     >
       <View style={styles.header}>
         <Text accessibilityRole="header" style={styles.title}>
-          Total Study Time
+          Study Time
         </Text>
         <Text style={styles.subtitle}>A closer look at your study habits.</Text>
         {/* After the full-width title so it sits on top and gets the taps. */}

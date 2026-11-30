@@ -1,4 +1,5 @@
 import {
+  differenceInCalendarDays,
   endOfWeek,
   format,
   startOfMonth,
@@ -85,8 +86,12 @@ export type AnalyticsSummary = {
   completedCount: number;
   /** Missing for Total, which has nothing to compare with. */
   completedChange: Change | null;
-  studySeconds: number;
-  studyChange: Change | null;
+  /**
+   * Study time per day: over the days so far this week or month, or since
+   * the first session for Total.
+   */
+  averageStudySeconds: number;
+  averageStudyChange: Change | null;
   /** Most time first, with time not tied to a class last. */
   timeByClass: ClassTime[];
 };
@@ -134,8 +139,17 @@ export function summarizeAnalytics(
       .filter((session) => isInRange(session.startedAt, range))
       .reduce((total, session) => total + session.focusedSeconds, 0);
 
+  // Days so far in a range, counting today, so a week in progress isn't
+  // averaged over days that haven't happened yet.
+  const averageStudySeconds = (range: Range | null) => {
+    const start = range?.start ?? sessions[0]?.startedAt;
+    if (!start) return 0;
+    const days = differenceInCalendarDays(range?.end ?? now, start) + 1;
+    return sumStudySeconds(range) / Math.max(1, days);
+  };
+
   const completedCount = countCompleted(current);
-  const studySeconds = sumStudySeconds(current);
+  const currentAverage = averageStudySeconds(current);
 
   const byClass = new Map<string, ClassTime>();
   for (const session of sessions) {
@@ -159,7 +173,13 @@ export function summarizeAnalytics(
   });
 
   if (!previous || !previousName) {
-    return { completedCount, completedChange: null, studySeconds, studyChange: null, timeByClass };
+    return {
+      completedCount,
+      completedChange: null,
+      averageStudySeconds: currentAverage,
+      averageStudyChange: null,
+      timeByClass,
+    };
   }
 
   return {
@@ -169,8 +189,12 @@ export function summarizeAnalytics(
       previousName,
       String,
     ),
-    studySeconds,
-    studyChange: compareDurations(studySeconds, sumStudySeconds(previous), previousName),
+    averageStudySeconds: currentAverage,
+    averageStudyChange: compareDurations(
+      Math.floor(currentAverage / 60) * 60,
+      Math.floor(averageStudySeconds(previous) / 60) * 60,
+      previousName,
+    ),
     timeByClass,
   };
 }
