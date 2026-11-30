@@ -253,6 +253,11 @@
   grid-column: 1 / -1;
 }
 
+.dialog--manual-card .review-row--class-time {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dialog--manual-card .review-row--class-time .small-button--remove,
 .dialog--manual-card .review-row--office .small-button--remove {
   justify-self: start;
 }
@@ -812,6 +817,11 @@
   grid-template-columns: 1fr 110px auto;
 }
 
+/* Day, start, end, location (optional), remove. */
+.review-row--class-time {
+  grid-template-columns: 1fr 0.8fr 0.8fr 1.3fr auto;
+}
+
 .review-checkbox {
   display: flex;
   align-items: center;
@@ -851,6 +861,10 @@
 
   .review-row--topic {
     grid-template-columns: 1fr 90px auto;
+  }
+
+  .review-row--class-time {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

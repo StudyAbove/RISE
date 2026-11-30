@@ -7,6 +7,8 @@ import {
   parseCourseChoices,
   parseSyncPayload,
   pickColorsForNewCourses,
+  parseSyllabusReview,
+  readClassMeetings,
 } from '../canvasSync';
 import { COURSE_COLOR_KEYS as APP_COURSE_COLOR_KEYS } from '../../../../src/theme/courseColors';
 
@@ -214,5 +216,66 @@ describe('pickColorsForNewCourses', () => {
 
   it('offers the same colors as the app', () => {
     expect([...COURSE_COLOR_KEYS]).toEqual(APP_COURSE_COLOR_KEYS);
+  });
+});
+
+describe('readClassMeetings', () => {
+  const monday = { day_of_week: 1, start_time: '10:00', end_time: '10:50', location: null };
+
+  it('keeps each day the class meets', () => {
+    expect(
+      readClassMeetings([
+        monday,
+        { day_of_week: 3, start_time: '10:00', end_time: '10:50' },
+        { day_of_week: 4, start_time: '14:00:00', end_time: '16:45:00', location: '  Lab: Science 210 ' },
+      ]),
+    ).toEqual([
+      monday,
+      { day_of_week: 3, start_time: '10:00', end_time: '10:50', location: null },
+      { day_of_week: 4, start_time: '14:00:00', end_time: '16:45:00', location: 'Lab: Science 210' },
+    ]);
+  });
+
+  it('returns undefined when no class times were sent, so saved ones are kept', () => {
+    expect(readClassMeetings(undefined)).toBeUndefined();
+    expect(readClassMeetings([])).toEqual([]);
+  });
+
+  it('rejects incomplete or impossible class times', () => {
+    expect(() => readClassMeetings([{ ...monday, day_of_week: null }])).toThrow(InvalidPayloadError);
+    expect(() => readClassMeetings([{ ...monday, day_of_week: 7 }])).toThrow(InvalidPayloadError);
+    expect(() => readClassMeetings([{ ...monday, start_time: null }])).toThrow(InvalidPayloadError);
+    expect(() => readClassMeetings([{ ...monday, end_time: '25:00' }])).toThrow(InvalidPayloadError);
+    expect(() => readClassMeetings([{ ...monday, end_time: '09:00' }])).toThrow('must end after it starts');
+    expect(() => readClassMeetings([{ ...monday, end_time: '10:00' }])).toThrow('must end after it starts');
+    expect(() => readClassMeetings('MWF')).toThrow(InvalidPayloadError);
+    expect(() => readClassMeetings(Array(31).fill(monday))).toThrow(InvalidPayloadError);
+  });
+});
+
+describe('parseSyllabusReview class times', () => {
+  const review = {
+    confirmed: true,
+    course_id: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
+    grading_method: 'points',
+    office_hours: [],
+    topics: [],
+  };
+
+  it('includes class times when the extension sends them', () => {
+    const parsed = parseSyllabusReview({
+      review: {
+        ...review,
+        class_meetings: [{ day_of_week: 2, start_time: '13:30', end_time: '14:45', location: null }],
+      },
+    });
+
+    expect(parsed.class_meetings).toEqual([
+      { day_of_week: 2, start_time: '13:30', end_time: '14:45', location: null },
+    ]);
+  });
+
+  it('leaves class times out for an older extension that does not send them', () => {
+    expect(parseSyllabusReview({ review })).not.toHaveProperty('class_meetings');
   });
 });

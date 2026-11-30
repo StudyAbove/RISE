@@ -90,6 +90,20 @@ function labeledControl(labelText, name, value = '', type = 'text') {
   return label;
 }
 
+// One row per day the class meets, e.g. Monday 10:00–10:50.
+function addClassTimeRow(container, value = {}, evidence = '') {
+  const row = el('div', { class: 'entry-card class-time-row' });
+  row.append(labeledControl('Day', 'day_of_week', value.day_of_week, 'select'));
+  row.append(labeledControl('Start time', 'start_time', value.start_time, 'time'));
+  row.append(labeledControl('End time', 'end_time', value.end_time, 'time'));
+  row.append(labeledControl('Room, if different (optional)', 'location', value.location));
+  appendEvidence(row, evidence);
+  const remove = el('button', { class: 'secondary remove', type: 'button' }, 'Remove class time');
+  remove.addEventListener('click', () => row.remove());
+  row.append(remove);
+  container.append(row);
+}
+
 function addOfficeRow(container, value = {}, evidence = '') {
   const row = el('div', { class: 'entry-card office-row' });
   row.append(labeledControl('Day', 'day_of_week', value.day_of_week, 'select'));
@@ -256,6 +270,15 @@ function renderReview(flow, course, review) {
   appendEvidence(lateWork.closest('label'), evidence.late_work);
   const classLocation = field(form, 'Class location', 'class_location', info.class_location);
   appendEvidence(classLocation.closest('label'), evidence.class_location);
+  const classTimesSection = el('section', { class: 'group' });
+  classTimesSection.append(el('h2', {}, 'Class times'));
+  const classTimeRows = el('div');
+  (info.class_meetings ?? []).forEach((item, index) => addClassTimeRow(classTimeRows, item, evidence.class_meetings?.[index]));
+  classTimesSection.append(classTimeRows);
+  const addClassTime = el('button', { class: 'secondary', type: 'button' }, 'Add class time');
+  addClassTime.addEventListener('click', () => addClassTimeRow(classTimeRows));
+  classTimesSection.append(addClassTime);
+  form.append(classTimesSection);
   const gradingLabel = el('label', {}, 'Grading method');
   const grading = el('select', { name: 'grading_method' });
   [['points', 'Points'], ['weighted_categories', 'Percentage / weighted categories'], ['other', 'Other']].forEach(([value, label]) => {
@@ -292,6 +315,12 @@ function renderReview(flow, course, review) {
     content.querySelector('.error')?.remove();
     try {
       const gradingMethod = form.elements.grading_method.value;
+      const classMeetings = [...classTimeRows.querySelectorAll('.class-time-row')].map((row) => ({
+        day_of_week: row.querySelector('[name="day_of_week"]').value === '' ? null : Number(row.querySelector('[name="day_of_week"]').value),
+        start_time: row.querySelector('[name="start_time"]').value || null,
+        end_time: row.querySelector('[name="end_time"]').value || null,
+        location: row.querySelector('[name="location"]').value.trim() || null,
+      }));
       const officeHours = [...officeRows.querySelectorAll('.office-row')].map((row) => ({
         day_of_week: row.querySelector('[name="day_of_week"]').value === '' ? null : Number(row.querySelector('[name="day_of_week"]').value),
         office_location: row.querySelector('[name="office_location"]').value.trim() || null,
@@ -313,9 +342,16 @@ function renderReview(flow, course, review) {
         late_work: form.elements.late_work.value.trim() || null,
         class_location: form.elements.class_location.value.trim() || null,
         grading_method: gradingMethod,
+        class_meetings: classMeetings,
         office_hours: officeHours,
         topics: gradingTopics,
       };
+      if (classMeetings.some((item) => item.day_of_week == null || !item.start_time || !item.end_time)) {
+        throw new Error('Each class time needs a day, start time, and end time.');
+      }
+      if (classMeetings.some((item) => item.end_time <= item.start_time)) {
+        throw new Error('Each class time must end after it starts.');
+      }
       if (officeHours.some((item) => {
         const appointmentOnly = item.required_booking && item.day_of_week == null && !item.start_time && !item.end_time;
         return !appointmentOnly && (item.day_of_week == null || !item.start_time || !item.end_time);

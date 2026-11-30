@@ -177,6 +177,10 @@ const RiseModal = (() => {
           ${manual ? `<label class="review-field">Class location
             <input name="classLocation" maxlength="500" placeholder="Class location">
           </label>` : ''}
+          <section class="review-section">
+            <div class="review-section-heading"><h3>Class times</h3><button class="small-button" type="button" data-action="add-class-time">Add time</button></div>
+            <div class="review-rows" data-slot="class-times"></div>
+          </section>
           <label class="review-field">Late-work policy
             <textarea name="lateWork" placeholder="Late-work policy"></textarea>
           </label>
@@ -556,7 +560,7 @@ const RiseModal = (() => {
       input.type = type;
       input.value = value ?? '';
       if (name === 'title') input.maxLength = 100;
-      if (name === 'office_location') input.maxLength = 500;
+      if (name === 'office_location' || name === 'location') input.maxLength = 500;
       if (name === 'booking_link') input.maxLength = 2000;
       if (type === 'time') input.step = '60';
       label.append(input);
@@ -564,9 +568,7 @@ const RiseModal = (() => {
       return input;
     }
 
-    function appendOfficeHour(parent, value = {}) {
-      const row = document.createElement('div');
-      row.className = 'review-row review-row--office';
+    function appendDaySelect(row, value) {
       const dayLabel = document.createElement('label');
       dayLabel.className = 'review-field review-field--compact';
       dayLabel.textContent = 'Day';
@@ -582,6 +584,33 @@ const RiseModal = (() => {
       day.value = value.day_of_week ?? value.dayOfWeek ?? '';
       dayLabel.append(day);
       row.append(dayLabel);
+    }
+
+    function appendRemoveButton(row) {
+      const remove = document.createElement('button');
+      remove.className = 'small-button small-button--remove';
+      remove.type = 'button';
+      remove.textContent = 'Remove';
+      remove.addEventListener('click', () => row.remove());
+      row.append(remove);
+    }
+
+    // One row per day the class meets, e.g. Monday 10:00–10:50.
+    function appendClassTime(parent, value = {}) {
+      const row = document.createElement('div');
+      row.className = 'review-row review-row--class-time';
+      appendDaySelect(row, value);
+      appendInput(row, 'Start', 'start', value.start_time, 'time');
+      appendInput(row, 'End', 'end', value.end_time, 'time');
+      appendInput(row, 'Room, if different (optional)', 'location', value.location);
+      appendRemoveButton(row);
+      parent.append(row);
+    }
+
+    function appendOfficeHour(parent, value = {}) {
+      const row = document.createElement('div');
+      row.className = 'review-row review-row--office';
+      appendDaySelect(row, value);
       if (manual) appendInput(row, 'Office location', 'office_location', value.office_location);
       appendInput(row, 'Start', 'start', value.start_time ?? value.start, 'time');
       appendInput(row, 'End', 'end', value.end_time ?? value.end, 'time');
@@ -596,12 +625,7 @@ const RiseModal = (() => {
       row.append(bookingLabel);
       appendInput(row, 'Booking link (optional)', 'booking_link', value.booking_link ?? value.schedule_booking, 'url');
 
-      const remove = document.createElement('button');
-      remove.className = 'small-button small-button--remove';
-      remove.type = 'button';
-      remove.textContent = 'Remove';
-      remove.addEventListener('click', () => row.remove());
-      row.append(remove);
+      appendRemoveButton(row);
       parent.append(row);
     }
 
@@ -615,12 +639,7 @@ const RiseModal = (() => {
       percentage.step = '0.01';
       appendInput(row, 'Total count (optional)', 'total_count', value.total_count ?? '', 'number').min = '1';
 
-      const remove = document.createElement('button');
-      remove.className = 'small-button small-button--remove';
-      remove.type = 'button';
-      remove.textContent = 'Remove';
-      remove.addEventListener('click', () => row.remove());
-      row.append(remove);
+      appendRemoveButton(row);
       parent.append(row);
     }
 
@@ -663,6 +682,9 @@ const RiseModal = (() => {
         form.elements.classLocation.value = data.class_location ?? '';
       }
 
+      const classTimes = overlay.querySelector('[data-slot="class-times"]');
+      (data.class_meetings ?? []).forEach((item) => appendClassTime(classTimes, item));
+
       const officeHours = overlay.querySelector('[data-slot="office-hours"]');
       const topicsContainer = overlay.querySelector('[data-slot="topics"]');
       (data.office_hours?.length ? data.office_hours : [{}]).forEach((item) => appendOfficeHour(officeHours, item));
@@ -689,6 +711,7 @@ const RiseModal = (() => {
         });
       }
 
+      overlay.querySelector('[data-action="add-class-time"]').addEventListener('click', () => appendClassTime(classTimes));
       overlay.querySelector('[data-action="add-office-hour"]')?.addEventListener('click', () => appendOfficeHour(officeHours));
       overlay.querySelector('[data-action="add-topic"]')?.addEventListener('click', () => appendTopic(topicsContainer));
       const errorText = form.querySelector('.error');
@@ -718,6 +741,12 @@ const RiseModal = (() => {
           late_work: optionalText(form.elements.lateWork.value),
           class_location: manual ? optionalText(form.elements.classLocation.value) : null,
           grading_method: form.elements.gradingMethod.value,
+          class_meetings: valueByRow('class-times', (row) => ({
+            day_of_week: row.querySelector('[name="dayOfWeek"]').value === '' ? null : Number(row.querySelector('[name="dayOfWeek"]').value),
+            start_time: optionalText(row.querySelector('[name="start"]').value),
+            end_time: optionalText(row.querySelector('[name="end"]').value),
+            location: optionalText(row.querySelector('[name="location"]').value),
+          })),
           office_hours: valueByRow('office-hours', (row) => ({
               day_of_week: row.querySelector('[name="dayOfWeek"]').value === '' ? null : Number(row.querySelector('[name="dayOfWeek"]').value),
               start_time: optionalText(row.querySelector('[name="start"]').value),
@@ -740,6 +769,12 @@ const RiseModal = (() => {
         };
 
         try {
+          if (confirmed.class_meetings.some((item) => item.day_of_week == null || !item.start_time || !item.end_time)) {
+            throw new Error('For each class time, add a day, start time, and end time.');
+          }
+          if (confirmed.class_meetings.some((item) => item.end_time <= item.start_time)) {
+            throw new Error('Each class time must end after it starts.');
+          }
           if (confirmed.office_hours.some((item) => {
             const appointmentOnly = item.required_booking && item.day_of_week == null && !item.start_time && !item.end_time;
             return !appointmentOnly && (item.day_of_week == null || !item.start_time || !item.end_time);

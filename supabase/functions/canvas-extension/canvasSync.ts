@@ -93,7 +93,19 @@ export type SavedSyllabusReview = {
     booking_link: string | null;
   }[];
   topics: { title: string; percentage: number; total_count: number | null }[];
+  /** Left out when an older extension doesn't send it, so saved times are kept. */
+  class_meetings?: ClassMeeting[];
 };
+
+export type ClassMeeting = {
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  /** Only when it's not the usual class_location, e.g. a lab room. */
+  location: string | null;
+};
+
+const MAX_CLASS_MEETINGS = 30;
 
 /** Thrown when the extension sends something RISE can't save. */
 export class InvalidPayloadError extends Error {}
@@ -130,6 +142,45 @@ function readTime(value: unknown, field: string) {
   }
 
   return value;
+}
+
+/**
+ * When the class meets. Each entry needs a day, a start time and an end time
+ * after it. Returns undefined when `raw` is missing, so the database keeps
+ * what it has.
+ */
+export function readClassMeetings(raw: unknown): ClassMeeting[] | undefined {
+  if (raw === undefined) return undefined;
+
+  if (!Array.isArray(raw) || raw.length > MAX_CLASS_MEETINGS) {
+    throw new InvalidPayloadError('Class times must be a list of up to 30 entries.');
+  }
+
+  return raw.map((item, index) => {
+    if (!isRecord(item)) {
+      throw new InvalidPayloadError('Each class time must be an object.');
+    }
+
+    const day = item.day_of_week;
+    if (typeof day !== 'number' || !Number.isInteger(day) || day < 0 || day > 6) {
+      throw new InvalidPayloadError(`Class time ${index + 1} needs a valid day.`);
+    }
+
+    const startTime = readTime(item.start_time, `Class time ${index + 1} start`);
+    const endTime = readTime(item.end_time, `Class time ${index + 1} end`);
+
+    // HH:MM(:SS) strings compare correctly as text.
+    if (endTime.slice(0, 5) <= startTime.slice(0, 5)) {
+      throw new InvalidPayloadError(`Class time ${index + 1} must end after it starts.`);
+    }
+
+    return {
+      day_of_week: day,
+      start_time: startTime,
+      end_time: endTime,
+      location: readText(item.location, 500),
+    };
+  });
 }
 
 export function parseSyllabusReview(body: unknown): SavedSyllabusReview {
@@ -218,6 +269,9 @@ export function parseSyllabusReview(body: unknown): SavedSyllabusReview {
     late_work: readText(review.late_work, MAX_LATE_WORK_LENGTH),
     office_hours: officeHours,
     topics,
+    ...(review.class_meetings === undefined
+      ? {}
+      : { class_meetings: readClassMeetings(review.class_meetings) }),
   };
 }
 

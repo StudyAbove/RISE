@@ -22,6 +22,7 @@ import {
   isPairingCode,
   parseCourseChoices,
   parseSyllabusReview,
+  readClassMeetings,
   parseSyncPayload,
   pickColorsForNewCourses,
   type SavedSyllabusReview,
@@ -641,6 +642,8 @@ async function saveSyllabusReview(
       late_work: review.late_work,
       office_hours: review.office_hours,
       topics: review.topics,
+      // Left out for older extensions, so saved meeting times are kept.
+      ...(review.class_meetings ? { class_meetings: review.class_meetings } : {}),
     },
   });
 
@@ -814,6 +817,8 @@ async function saveManualSyllabus(supabase: SupabaseClient, userId: string, body
   if (topics.some((item) => !item.title || item.percentage == null)) {
     return jsonResponse({ error: 'Each grading topic needs a title and a percentage from 0 to 100.' }, 400);
   }
+  // An invalid entry is turned into a 400 by the request handler.
+  const classMeetings = readClassMeetings(info.class_meetings);
   const { data: syllabusId, error } = await supabase.rpc('save_manual_syllabus_by_course_id', {
     p_user_id: userId,
     p_course_id: courseId,
@@ -825,6 +830,7 @@ async function saveManualSyllabus(supabase: SupabaseClient, userId: string, body
       grading_method: gradingMethod,
       office_hours: officeHours,
       topics,
+      ...(classMeetings ? { class_meetings: classMeetings } : {}),
     },
   });
   if (error) throw error;
