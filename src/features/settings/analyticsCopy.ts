@@ -12,4 +12,5 @@ export const ANALYTICS_WARNING =
 
 /** Shown on the Analytics page in place of progress while Analytics is off. */
 export const ANALYTICS_OFF_MESSAGE =
-  'Analytics are off. Go to settings to see your progress';
+  'Analytics are off. If you want to track your study time, mood trends, ' +
+  'and break breakdowns, go to settings';

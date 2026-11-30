@@ -28,7 +28,8 @@ jest.mock('../../settings/services/analyticsPreferenceService', () => ({
   fetchAnalyticsDisabled: () => mockFetchAnalyticsDisabled(),
 }));
 
-const OFF_MESSAGE = 'Analytics are off. Go to settings to see your progress';
+const OFF_MESSAGE =
+  'Analytics are off. If you want to track your study time, mood trends, and break breakdowns, go to Settings';
 
 beforeEach(() => {
   mockLoadAnalyticsDisabled.mockReturnValue(false);

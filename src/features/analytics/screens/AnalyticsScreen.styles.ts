@@ -11,7 +11,7 @@ export const styles = StyleSheet.create({
   },
   // Shown in place of the charts while Analytics is off in Settings.
   offMessage: {
-    marginTop: 8,
+    marginTop: 18,
     fontFamily: fonts.body.regular,
     fontSize: 16,
     lineHeight: 22,
