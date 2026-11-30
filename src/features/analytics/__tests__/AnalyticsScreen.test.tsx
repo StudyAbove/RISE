@@ -33,8 +33,7 @@ jest.mock('../../../repositories/moodCheckInsRepository', () => ({
 
 const mockFetchBreakSessions = jest.fn();
 jest.mock('../../../repositories/breakSessionsRepository', () => ({
-  ...jest.requireActual('../../../repositories/breakSessionsRepository'),
-  fetchBreakSessions: () => mockFetchBreakSessions(),
+  getBreakSessions: () => mockFetchBreakSessions(),
 }));
 
 const bio = { id: 'bio', code: 'BIO 200', name: 'Biology', color: 'sage' };
@@ -53,9 +52,9 @@ beforeEach(() => {
     new Date(2026, 10, 11),
   ]);
   mockFetchBreakSessions.mockReset().mockResolvedValue([
-    { breakType: 'walk', startedAt: new Date(2026, 10, 2), durationSeconds: 60 * 60 },
-    { breakType: 'walk', startedAt: new Date(2026, 10, 10), durationSeconds: 15 * 60 },
-    { breakType: 'hydrate', startedAt: new Date(2026, 10, 11), durationSeconds: 5 * 60 },
+    { breakType: 'walk', startedAt: new Date(2026, 10, 2).toISOString(), durationSeconds: 60 * 60 },
+    { breakType: 'walk', startedAt: new Date(2026, 10, 10).toISOString(), durationSeconds: 15 * 60 },
+    { breakType: 'hydrate', startedAt: new Date(2026, 10, 11).toISOString(), durationSeconds: 5 * 60 },
   ]);
   mockFetchMoodCheckIns.mockReset().mockResolvedValue([
     { day: new Date(2026, 10, 9), ratings: { stressed: 5, tired: 5, anxious: 5, focused: 1, motivated: 1 } },

@@ -17,8 +17,7 @@ jest.mock('../../../repositories/moodCheckInsRepository', () => ({
 
 const mockFetchBreakSessions = jest.fn();
 jest.mock('../../../repositories/breakSessionsRepository', () => ({
-  ...jest.requireActual('../../../repositories/breakSessionsRepository'),
-  fetchBreakSessions: () => mockFetchBreakSessions(),
+  getBreakSessions: () => mockFetchBreakSessions(),
 }));
 
 const Stack = createNativeStackNavigator<AnalyticsStackParamList>();
@@ -31,10 +30,10 @@ beforeEach(() => {
     { day: new Date(2026, 10, 15), ratings: { stressed: 1, tired: 1, anxious: 1, focused: 5, motivated: 5 } },
   ]);
   mockFetchBreakSessions.mockReset().mockResolvedValue([
-    { breakType: 'stretch', startedAt: new Date(2026, 10, 2), durationSeconds: 20 * 60 },
-    { breakType: 'breathing', startedAt: new Date(2026, 10, 10), durationSeconds: 3 * 60 },
-    { breakType: 'walk', startedAt: new Date(2026, 10, 11), durationSeconds: 15 * 60 },
-    { breakType: 'walk', startedAt: new Date(2026, 10, 12), durationSeconds: 10 * 60 },
+    { breakType: 'stretch', startedAt: new Date(2026, 10, 2).toISOString(), durationSeconds: 20 * 60 },
+    { breakType: 'hydrate', startedAt: new Date(2026, 10, 10).toISOString(), durationSeconds: 3 * 60 },
+    { breakType: 'walk', startedAt: new Date(2026, 10, 11).toISOString(), durationSeconds: 15 * 60 },
+    { breakType: 'walk', startedAt: new Date(2026, 10, 12).toISOString(), durationSeconds: 10 * 60 },
   ]);
 });
 
@@ -73,7 +72,8 @@ describe('MoodBreaksScreen (#29)', () => {
     expect(screen.getByText('+40%')).toBeOnTheScreen();
     expect(screen.getByText('from last week')).toBeOnTheScreen();
     expect(screen.getByLabelText('Short Walk, 25m')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Deep Breathing, 3m')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Hydration, 3m')).toBeOnTheScreen();
+    expect(screen.queryByText('Deep Breathing')).toBeNull();
     expect(screen.getByLabelText('Stretching, 0m')).toBeOnTheScreen();
   });
 
@@ -86,5 +86,17 @@ describe('MoodBreaksScreen (#29)', () => {
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Week' }));
     expect(screen.getByLabelText('Total break time, 28m')).toBeOnTheScreen();
+  });
+
+  it("still lists every kind of break with its picture when breaks can't load", async () => {
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    mockFetchBreakSessions.mockRejectedValue(new Error('relation "break_sessions" does not exist'));
+    await renderMoodBreaks();
+
+    for (const label of ['Short Walk', 'Stretching', 'Hydration']) {
+      expect(await screen.findByLabelText(`${label}, not available`)).toBeOnTheScreen();
+      expect(screen.getByText(label)).toBeOnTheScreen();
+    }
+    expect(screen.getByLabelText('Total break time, not available')).toBeOnTheScreen();
   });
 });

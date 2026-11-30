@@ -1,92 +1,121 @@
 import { DEV_SKIP_AUTH } from '../lib/devFlags';
 import { supabase } from '../lib/supabase';
 
-/** Breaks shorter than this aren't recorded, e.g. opening and backing out (#29). */
-export const MIN_RECORDED_BREAK_SECONDS = 30;
-
-/** Take a Break's options, plus "Take a breath" from the help menu. */
-export const BREAK_KINDS = ['breathing', 'walk', 'stretch', 'hydrate'] as const;
-
-export type BreakKind = (typeof BREAK_KINDS)[number];
-
-export function isBreakKind(value: string): value is BreakKind {
-  return (BREAK_KINDS as readonly string[]).includes(value);
-}
-
 export type BreakSessionInput = {
-  breakType: BreakKind;
+  clientSessionId: string;
+  assignmentId: string;
+  breakType: string;
   startedAt: Date;
   endedAt: Date;
   durationSeconds: number;
 };
 
-export type BreakSessionRecord = {
-  breakType: BreakKind;
-  startedAt: Date;
+export type BreakSession = {
+  id: string;
+  assignmentId: string | null;
+  assignmentKind: string | null;
+  breakType: string;
+  startedAt: string;
   durationSeconds: number;
 };
 
-/**
- * Saves a finished break (#29). Returns false when it's too short to record.
- * Supabase fills in the student.
- */
-export async function recordBreakSession(session: BreakSessionInput): Promise<boolean> {
-  const durationSeconds = Math.floor(session.durationSeconds);
+type BreakSessionRow = {
+  id: string;
+  assignment_id: string | null;
+  assignment_kind: string | null;
+  break_type: string;
+  started_at: string;
+  duration_seconds: number;
+};
 
-  // With the dev login skip on, no one is signed in to save it for.
-  if (DEV_SKIP_AUTH || !(durationSeconds >= MIN_RECORDED_BREAK_SECONDS)) {
-    return false;
+/** Save actual break time. Repeated saves of the same break are ignored. */
+export async function recordBreakSession(
+  session: BreakSessionInput,
+): Promise<boolean> {
+  if (DEV_SKIP_AUTH) return false;
+
+  const seconds = Math.floor(session.durationSeconds);
+  const started = session.startedAt.getTime();
+  const ended = session.endedAt.getTime();
+
+  if (
+    !Number.isFinite(started) ||
+    !Number.isFinite(ended) ||
+    ended < started ||
+    !Number.isFinite(seconds) ||
+    seconds > 360000 ||
+    seconds > (ended - started) / 1000 + 1 ||
+    !session.clientSessionId.trim() ||
+    session.clientSessionId.length > 200 ||
+    !session.assignmentId.trim() ||
+    !session.breakType.trim() ||
+    session.breakType.length > 80
+  ) {
+    throw new Error('Invalid break session.');
   }
 
-  const { error } = await supabase.from('break_sessions').insert({
-    break_type: session.breakType,
-    started_at: session.startedAt.toISOString(),
-    ended_at: session.endedAt.toISOString(),
-    // A day at most, matching the database.
-    duration_seconds: Math.min(durationSeconds, 86400),
-  });
+  // Opening and immediately leaving a break adds no recorded time.
+  if (seconds < 1) return false;
 
-  if (error) {
-    throw error;
-  }
+  const { error } = await supabase.from('break_sessions').upsert(
+    {
+      client_session_id: session.clientSessionId,
+      assignment_id: session.assignmentId,
+      break_type: session.breakType,
+      started_at: session.startedAt.toISOString(),
+      ended_at: session.endedAt.toISOString(),
+      duration_seconds: seconds,
+    },
+    {
+      onConflict: 'user_id,client_session_id',
+      ignoreDuplicates: true,
+    },
+  );
+
+  if (error) throw error;
 
   return true;
 }
 
-// Read up to 1,000 breaks in each request, Supabase's limit.
-const PAGE_SIZE = 1000;
-
-type BreakSessionRow = { break_type: BreakKind; started_at: string; duration_seconds: number };
-
-/** Every recorded break, oldest first, for the Break tracker (#29). */
-export async function fetchBreakSessions(): Promise<BreakSessionRecord[]> {
-  if (DEV_SKIP_AUTH) {
-    return [];
-  }
+/** Read every matching record, including when there are over 500 breaks. */
+export async function getBreakSessions(
+  since?: Date,
+): Promise<BreakSession[]> {
+  if (DEV_SKIP_AUTH) return [];
 
   const rows: BreakSessionRow[] = [];
+  const pageSize = 500;
 
-  while (true) {
-    const { data, error } = await supabase
+  for (let offset = 0; ; offset += pageSize) {
+    let query = supabase
       .from('break_sessions')
-      .select('break_type, started_at, duration_seconds')
+      .select(
+        'id, assignment_id, assignment_kind, break_type, started_at, duration_seconds',
+      )
       .order('started_at', { ascending: true })
-      .order('id', { ascending: true })
-      .range(rows.length, rows.length + PAGE_SIZE - 1);
+      .order('id', { ascending: true });
 
-    if (error) {
-      throw error;
-    }
+    if (since) query = query.gte('started_at', since.toISOString());
+
+    const { data, error } = await query.range(
+      offset,
+      offset + pageSize - 1,
+    );
+
+    if (error) throw error;
 
     const batch = (data ?? []) as BreakSessionRow[];
     rows.push(...batch);
 
-    if (batch.length < PAGE_SIZE) break;
+    if (batch.length < pageSize) break;
   }
 
   return rows.map((row) => ({
+    id: row.id,
+    assignmentId: row.assignment_id,
+    assignmentKind: row.assignment_kind,
     breakType: row.break_type,
-    startedAt: new Date(row.started_at),
+    startedAt: row.started_at,
     durationSeconds: row.duration_seconds,
   }));
 }

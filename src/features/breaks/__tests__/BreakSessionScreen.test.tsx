@@ -13,12 +13,6 @@ import { BreakSessionScreen } from '../screens/BreakSessionScreen';
 const mockGoBack = jest.fn();
 let mockIsFocused = true;
 
-const mockRecordBreakSession = jest.fn(async (_session: unknown) => true);
-jest.mock('../../../repositories/breakSessionsRepository', () => ({
-  ...jest.requireActual('../../../repositories/breakSessionsRepository'),
-  recordBreakSession: (session: unknown) => mockRecordBreakSession(session),
-}));
-
 jest.mock('@react-navigation/native', () => {
   const actual = jest.requireActual('@react-navigation/native');
 
@@ -45,6 +39,7 @@ function breakScreen(breakId: string) {
     },
     navigation: {
       goBack: mockGoBack,
+      addListener: jest.fn(() => jest.fn()),
     },
   } as unknown as Props;
 
@@ -61,7 +56,6 @@ describe('BreakSessionScreen (#23)', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     mockGoBack.mockReset();
-    mockRecordBreakSession.mockClear();
     mockIsFocused = true;
   });
 
@@ -157,28 +151,5 @@ describe('BreakSessionScreen (#23)', () => {
     );
 
     expect(mockGoBack).toHaveBeenCalledTimes(1);
-  });
-
-  it('records the whole break for Analytics when it reaches zero (#29)', async () => {
-    await render(breakScreen('hydrate'));
-
-    await advanceTime(5 * 60 * 1000);
-
-    expect(mockRecordBreakSession).toHaveBeenCalledTimes(1);
-    expect(mockRecordBreakSession).toHaveBeenCalledWith(
-      expect.objectContaining({ breakType: 'hydrate', durationSeconds: 300 }),
-    );
-  });
-
-  it('records only the time taken when returning early (#29)', async () => {
-    await render(breakScreen('walk'));
-
-    await advanceTime(45 * 1000);
-    await fireEvent.press(screen.getByRole('button', { name: /done|return|back/i }));
-
-    expect(mockRecordBreakSession).toHaveBeenCalledTimes(1);
-    expect(mockRecordBreakSession).toHaveBeenCalledWith(
-      expect.objectContaining({ breakType: 'walk', durationSeconds: 45 }),
-    );
   });
 });

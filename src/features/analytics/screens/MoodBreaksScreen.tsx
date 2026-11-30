@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ClockIcon from '../../../../assets/icons/clock.svg';
 import { BackButton } from '../../../components/BackButton';
 import { useCurrentDate } from '../../../hooks/useCurrentDate';
-import { fetchBreakSessions } from '../../../repositories/breakSessionsRepository';
 import type { AnalyticsStackParamList } from '../../navigation/types';
 import { formatStudyTime } from '../../studySessions/utils/studyTime';
 import { BreakStat } from '../components/BreakStat';
@@ -16,7 +15,7 @@ import { MoodChart } from '../components/MoodChart';
 import { PeriodToggle } from '../components/PeriodToggle';
 import { useDataOnFocus } from '../hooks/useDataOnFocus';
 import type { AnalyticsPeriod } from '../utils/analyticsPeriods';
-import { summarizeBreaks } from '../utils/breakSummary';
+import { fetchAllBreakSessions, summarizeBreaks } from '../utils/breakSummary';
 import { fetchAllMoodCheckIns, summarizeMood } from '../utils/moodTrends';
 import { styles } from './MoodBreaksScreen.styles';
 
@@ -32,7 +31,7 @@ export function MoodBreaksScreen({ route }: Props) {
   const now = useCurrentDate();
   const [period, setPeriod] = useState<AnalyticsPeriod>(route.params?.period ?? 'week');
   const moodCheckIns = useDataOnFocus(fetchAllMoodCheckIns, 'mood check-ins');
-  const breakSessions = useDataOnFocus(fetchBreakSessions, 'breaks');
+  const breakSessions = useDataOnFocus(fetchAllBreakSessions, 'breaks');
 
   const moodPoints = useMemo(
     () => (moodCheckIns === null ? null : summarizeMood(period, now, moodCheckIns)),

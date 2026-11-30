@@ -1,8 +1,4 @@
-import {
-  BREAK_KINDS,
-  type BreakKind,
-  type BreakSessionRecord,
-} from '../../../repositories/breakSessionsRepository';
+import { getBreakSessions, type BreakSession } from '../../../repositories/breakSessionsRepository';
 import {
   compareDurations,
   getPeriodRange,
@@ -12,9 +8,21 @@ import {
   type Range,
 } from './analyticsPeriods';
 
+/**
+ * Take a Break's options, opened during a focus session. Saved breaks store
+ * the option's id as their type. Only these count for now; "Take a breath"
+ * from the help menu isn't part of the Break tracker yet.
+ */
+export const BREAK_KINDS = ['walk', 'stretch', 'hydrate'] as const;
+
+export type BreakKind = (typeof BREAK_KINDS)[number];
+
+function isBreakKind(value: string): value is BreakKind {
+  return (BREAK_KINDS as readonly string[]).includes(value);
+}
+
 /** Names on the Break Types card, from the Figma "Moods & Breaks" screen. */
 export const BREAK_KIND_LABELS: Record<BreakKind, string> = {
-  breathing: 'Deep Breathing',
   walk: 'Short Walk',
   stretch: 'Stretching',
   hydrate: 'Hydration',
@@ -31,15 +39,33 @@ export type BreakSummary = {
   byType: BreakTypeTime[];
 };
 
-/** The Break tracker for the chosen period (#29). */
+/** A saved break, ready to total up. */
+export type BreakRecord = { breakType: string; startedAt: Date; durationSeconds: number };
+
+/** Every break saved for the student (#69), for the Break tracker (#29). */
+export async function fetchAllBreakSessions(): Promise<BreakRecord[]> {
+  const sessions: BreakSession[] = await getBreakSessions();
+  return sessions.map((session) => ({
+    breakType: session.breakType,
+    startedAt: new Date(session.startedAt),
+    durationSeconds: session.durationSeconds,
+  }));
+}
+
+/**
+ * The Break tracker for the chosen period (#29), from breaks taken during a
+ * focus session: Take a Break's options, listed above.
+ */
 export function summarizeBreaks(
   period: AnalyticsPeriod,
   now: Date,
-  breaks: BreakSessionRecord[],
+  breaks: BreakRecord[],
 ): BreakSummary {
   const { current, previous, previousName } = getPeriodRange(period, now);
-  const inRange = (range: Range | null) => breaks.filter((entry) => isInRange(entry.startedAt, range));
-  const sum = (entries: BreakSessionRecord[]) =>
+  const focusBreaks = breaks.filter((entry) => isBreakKind(entry.breakType));
+  const inRange = (range: Range | null) =>
+    focusBreaks.filter((entry) => isInRange(entry.startedAt, range));
+  const sum = (entries: BreakRecord[]) =>
     entries.reduce((total, entry) => total + entry.durationSeconds, 0);
 
   const currentBreaks = inRange(current);

@@ -20,11 +20,6 @@ jest.mock('../../../components/BackButton', () => ({
   BackButton: () => null,
 }));
 
-const mockRecordBreakSession = jest.fn(async (_session: unknown) => true);
-jest.mock('../../../repositories/breakSessionsRepository', () => ({
-  recordBreakSession: (session: unknown) => mockRecordBreakSession(session),
-}));
-
 const { riseMs, inhaleMs, holdMs, settleMs } = BREATHING_TIMING;
 
 /** Moves the fake clock forward, running every animation frame on the way. */
@@ -46,7 +41,6 @@ async function beginAndRise() {
 beforeEach(() => {
   jest.useFakeTimers();
   mockGoBack.mockClear();
-  mockRecordBreakSession.mockClear();
   mockIsFocused = true;
   jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
 });
@@ -124,21 +118,6 @@ describe('BreathingScreen (#71)', () => {
 
     await press('Return to studying');
     expect(mockGoBack).toHaveBeenCalled();
-  });
-
-  it('records each round of breathing as a break for Analytics (#29)', async () => {
-    await render(<BreathingScreen />);
-    expect(mockRecordBreakSession).not.toHaveBeenCalled();
-
-    await beginAndRise();
-    await wait(SESSION_MS + settleMs + 100);
-
-    expect(mockRecordBreakSession).toHaveBeenCalledTimes(1);
-    const [{ breakType, durationSeconds }] = mockRecordBreakSession.mock.calls[0] as unknown as [
-      { breakType: string; durationSeconds: number },
-    ];
-    expect(breakType).toBe('breathing');
-    expect(durationSeconds).toBeGreaterThanOrEqual(SESSION_MS / 1000);
   });
 
   it('can finish early, letting the sun settle first', async () => {

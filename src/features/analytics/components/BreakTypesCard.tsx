@@ -5,7 +5,7 @@ import { colors, statusColors } from '../../../theme/colors';
 import { fonts, textStyles } from '../../../theme/typography';
 import { formatStudyTime } from '../../studySessions/utils/studyTime';
 import type { Change } from '../utils/analyticsPeriods';
-import type { BreakTypeTime } from '../utils/breakSummary';
+import { BREAK_KIND_LABELS, BREAK_KINDS, type BreakTypeTime } from '../utils/breakSummary';
 import { BreakKindIcon } from './BreakIcons';
 
 /** "+12%" big, with "from last week" under it, as in the Figma. */
@@ -16,7 +16,9 @@ function splitChange(change: Change) {
 
 /**
  * "Break Types" from the Figma "Moods & Breaks" screen (#29): time spent on
- * each kind of break, with bars relative to the most.
+ * each kind of break, from the breaks saved in the database, with bars
+ * relative to the most. Every kind is always listed with its picture, even
+ * before the times load or when they can't.
  */
 export function BreakTypesCard({
   types,
@@ -26,7 +28,9 @@ export function BreakTypesCard({
   /** Total break time compared with the period before; left out for Total. */
   change: Change | null;
 }) {
-  const most = Math.max(0, ...(types ?? []).map((type) => type.seconds));
+  const rows: (Omit<BreakTypeTime, 'seconds'> & { seconds: number | null })[] =
+    types ?? BREAK_KINDS.map((breakType) => ({ breakType, label: BREAK_KIND_LABELS[breakType], seconds: null }));
+  const most = Math.max(0, ...rows.map((type) => type.seconds ?? 0));
   const { amount, rest } = change ? splitChange(change) : { amount: '', rest: '' };
   const changeColor = change?.direction === 'up' ? statusColors.positiveGreen : colors.mutedGrayGreen;
 
@@ -58,11 +62,11 @@ export function BreakTypesCard({
         )}
       </View>
 
-      {(types ?? []).map((type) => (
+      {rows.map((type) => (
         <View
           key={type.breakType}
           accessible
-          accessibilityLabel={`${type.label}, ${formatStudyTime(type.seconds)}`}
+          accessibilityLabel={`${type.label}, ${type.seconds === null ? 'not available' : formatStudyTime(type.seconds)}`}
           style={styles.row}
         >
           <View style={styles.iconCircle}>
@@ -72,11 +76,11 @@ export function BreakTypesCard({
             {type.label}
           </Text>
           <View style={styles.track}>
-            {type.seconds > 0 && (
+            {type.seconds !== null && type.seconds > 0 && (
               <View style={[styles.fill, { width: `${(type.seconds / most) * 100}%` }]} />
             )}
           </View>
-          <Text style={styles.time}>{formatStudyTime(type.seconds)}</Text>
+          <Text style={styles.time}>{type.seconds === null ? '–' : formatStudyTime(type.seconds)}</Text>
         </View>
       ))}
     </View>

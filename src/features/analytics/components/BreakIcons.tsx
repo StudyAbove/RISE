@@ -3,7 +3,7 @@ import Svg, { Path } from 'react-native-svg';
 import HydrateIcon from '../../../../assets/icons/breaks/hydrate.svg';
 import StretchIcon from '../../../../assets/icons/breaks/stretch.svg';
 import WalkIcon from '../../../../assets/icons/breaks/walk.svg';
-import type { BreakKind } from '../../../repositories/breakSessionsRepository';
+import type { BreakKind } from '../utils/breakSummary';
 import { colors } from '../../../theme/colors';
 
 /** "trend-up-01" from Untitled UI Icons (MIT License), next to Total Breaks. */
@@ -21,26 +21,9 @@ export function TrendUpIcon({ size = 26 }: { size?: number }) {
   );
 }
 
-/** "wind" from Feather Icons (MIT License), for Deep Breathing. */
-function BreathingIcon() {
-  return (
-    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"
-        stroke={colors.deepOlive}
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
 /** Each kind of break's icon, the same ones Take a Break uses. */
 export function BreakKindIcon({ breakType }: { breakType: BreakKind }) {
   switch (breakType) {
-    case 'breathing':
-      return <BreathingIcon />;
     case 'walk':
       return <WalkIcon width={16} height={19} color={colors.deepOlive} />;
     case 'stretch':
