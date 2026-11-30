@@ -26,6 +26,9 @@ import { textStyles } from '../../../theme/typography';
 import { AssignmentCard } from '../../assignments/components/AssignmentCard';
 import { SectionHeader } from '../../assignments/components/SectionHeader';
 import type { MainTabParamList } from '../../navigation/types';
+import { StudyProgressCard } from '../components/StudyProgressCard';
+import { useMostImpactfulAssignment } from '../hooks/useMostImpactfulAssignment';
+import { getStudyProgress } from '../utils/studyProgress';
 import { getStudySections } from '../utils/studySections';
 
 type LoadStatus = 'loading' | 'ready' | 'signedOut' | 'error';
@@ -51,6 +54,20 @@ export function StudyScreen() {
     () => getStudySections(assignments, date),
     [assignments, date],
   );
+
+  // Progress on everything due soon, including finished work.
+  const progress = useMemo(
+    () => getStudyProgress(assignments, date),
+    [assignments, date],
+  );
+
+  // The assignment that matters most for grades gets a warning sign. Only
+  // work shown here is ranked, so the warning is always on a visible card.
+  const shownAssignments = useMemo(
+    () => [...sections.overdue, ...sections.dueToday, ...sections.upcoming],
+    [sections],
+  );
+  const mostImpactfulId = useMostImpactfulAssignment(shownAssignments, date);
 
   // Reload when the student opens this tab, pulls down, or taps Try again.
   useFocusEffect(
@@ -188,6 +205,13 @@ export function StudyScreen() {
           </View>
         )}
 
+        {/* Shown once there's work due soon to measure. */}
+        {status === 'ready' && progress.total > 0 && (
+          <View style={styles.section}>
+            <StudyProgressCard progress={progress} />
+          </View>
+        )}
+
         {/* Overdue only appears when something is overdue. View all is on
             Upcoming only, so the page has one way to open List. */}
         {status === 'ready' && sections.overdue.length > 0 && (
@@ -202,6 +226,7 @@ export function StudyScreen() {
                 key={assignment.id}
                 assignment={assignment}
                 today={date}
+                mostImpactful={assignment.id === mostImpactfulId}
               />
             ))}
           </View>
@@ -225,6 +250,7 @@ export function StudyScreen() {
                   key={assignment.id}
                   assignment={assignment}
                   today={date}
+                  mostImpactful={assignment.id === mostImpactfulId}
                 />
               ))}
             </View>
@@ -250,6 +276,7 @@ export function StudyScreen() {
                   key={assignment.id}
                   assignment={assignment}
                   today={date}
+                  mostImpactful={assignment.id === mostImpactfulId}
                 />
               ))}
             </View>
