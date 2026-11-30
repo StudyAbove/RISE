@@ -69,7 +69,11 @@ export function useCalendarConnection({
 
   const [googleRequest, googleResponse, promptGoogleAsync] =
     Google.useAuthRequest({
-      iosClientId: googleIosClientId,
+      // Expo creates the auth request when this hook renders, even though
+      // Google sign-in is only opened later when the user taps Connect.
+      // Keep the rest of the app usable when Google Calendar isn't configured;
+      // connectGoogle checks the real client ID before it can prompt Google.
+      iosClientId: googleIosClientId ?? '',
       scopes: [
         'openid',
         'profile',

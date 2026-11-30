@@ -307,6 +307,19 @@ declare
     affected integer;
     protected_column record;
 begin
+    -- Completing only the first task must leave the assignment open (#197).
+    if not exists (
+        select 1
+        from public.assignments
+        where id = '42100000-0000-4000-8000-000000000001'
+          and completed = false
+          and completed_at is null
+    ) then
+        raise exception 'FAIL: Assignment completed before its last task.';
+    end if;
+
+    raise notice 'PASS: Partial microtask completion leaves assignment open.';
+
     -- Student A can complete their own second task.
     update public.assignment_microtasks
     set completed = true
@@ -326,6 +339,19 @@ begin
     end if;
 
     raise notice 'PASS: Student can complete their own task.';
+
+    -- Completing the last task must complete the assignment (#197).
+    if not exists (
+        select 1
+        from public.assignments
+        where id = '42100000-0000-4000-8000-000000000001'
+          and completed = true
+          and completed_at is not null
+    ) then
+        raise exception 'FAIL: Final microtask did not complete the assignment.';
+    end if;
+
+    raise notice 'PASS: Final microtask completes assignment and records date.';
 
     -- Repeating the explicit completion choice must keep it complete.
     update public.assignment_microtasks
@@ -421,17 +447,18 @@ begin
 
     raise notice 'PASS: Anonymous completion updates are forbidden.';
 
-    -- Completing microtasks must not change Canvas submission status.
+    -- Undoing a microtask must not reopen a completed assignment (#197).
     if not exists (
         select 1
         from public.assignments
         where id = '42100000-0000-4000-8000-000000000001'
-          and completed = false
+          and completed = true
+          and completed_at is not null
     ) then
-        raise exception 'FAIL: Assignment completion was unexpectedly changed.';
+        raise exception 'FAIL: Undo reopened the completed assignment.';
     end if;
 
-    raise notice 'PASS: Assignment submission status stays unchanged.';
+    raise notice 'PASS: Undo preserves assignment completion.';
 end;
 $$;
 

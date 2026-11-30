@@ -10,7 +10,7 @@ const pairExtensionButton = document.getElementById('pair-extension');
 const connectionStatus = document.getElementById('connection-status');
 
 let pullResult = null;
-// Local Supabase URL for the standalone syllabus prototype.
+// Use the local Supabase stack while this standalone prototype is in testing.
 const SUPABASE_URL = 'http://127.0.0.1:54321';
 let connection = { token: null };
 
@@ -312,21 +312,23 @@ function createManualSyllabusForm(course) {
       late_work: lateWork.input.value.trim() || null,
       class_location: classLocation.input.value.trim() || null,
       grading_method: gradingMethod.value,
+      // Keep appointment-only entries even when they have no fixed day, time, or location.
       office_hours: [...hoursRows.children].map((row) => {
         const [day, start, end, location, required, link] = row.querySelectorAll('select,input');
         return { day_of_week: Number(day.value), start_time: start.value || null, end_time: end.value || null, office_location: location.value.trim() || null, required_booking: required.checked, booking_link: link.value.trim() || null };
-      }).filter((item) => item.start_time || item.end_time || item.office_location || item.booking_link),
+      }).filter((item) => item.start_time || item.end_time || item.office_location || item.booking_link || item.required_booking),
       topics: gradingMethod.value === 'weighted_categories' ? [...topicRows.children].map((row) => {
         const [title, percentage, count] = row.querySelectorAll('input');
         return { title: title.value.trim(), percentage: percentage.value === '' ? null : Number(percentage.value), total_count: count.value === '' ? null : Number(count.value) };
       }).filter((item) => item.title) : [],
     };
     try {
-      await syncCourseToRise(course);
+      // The save endpoint links syllabus data by the RISE UUID returned from course sync.
+      const courseId = await syncCourseToRise(course);
       const response = await fetch(`${SUPABASE_URL}/functions/v1/canvas-extension`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-rise-extension-token': connection.token },
-        body: JSON.stringify({ action: 'saveManualSyllabus', courseCode: course.code, syllabusInfo: info }),
+        body: JSON.stringify({ action: 'saveManualSyllabus', courseId, syllabusInfo: info }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Could not save manual syllabus details.');
@@ -618,6 +620,11 @@ async function syncCourseToRise(course) {
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || 'RISE could not sync this course.');
+
+  // Return the database UUID needed by manual syllabus saves, not the Canvas course ID.
+  const savedCourse = body.courses?.find((item) => String(item.canvasCourseId) === String(course.canvasCourseId));
+  if (!savedCourse?.courseId) throw new Error('RISE synced the course but did not return its course ID.');
+  return savedCourse.courseId;
 }
 
 async function parseCanvasDocument(course, file, button) {
