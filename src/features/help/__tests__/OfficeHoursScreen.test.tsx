@@ -121,7 +121,7 @@ describe('OfficeHoursScreen (#74)', () => {
     await waitFor(() => expect(mockCreateEvent).toHaveBeenCalled());
     expect(mockCreateEvent).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: 'Office Hours for CECS 323',
+        title: 'CECS 323 Office Hours',
         startAt: new Date(2026, 11, 1, 13, 30).toISOString(),
         endAt: new Date(2026, 11, 1, 14, 0).toISOString(),
         location: 'https://csulb.zoom.us/j/1',

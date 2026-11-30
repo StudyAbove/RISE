@@ -178,7 +178,7 @@ export function OfficeHoursScreen() {
 
     try {
       const result = await createCalendarEventWithSync({
-        title: `Office Hours for ${label}`,
+        title: `${label} Office Hours`,
         startAt: chosenTime.start.toISOString(),
         endAt: chosenTime.end.toISOString(),
         location: place ?? undefined,
