@@ -3,6 +3,7 @@ import {
   queueBreakSession,
   resolveQueueUserId,
 } from './pendingBreakSessions';
+import { loadAnalyticsDisabled } from '../features/settings/services/analyticsPreferenceService';
 import { DEV_SKIP_AUTH } from '../lib/devFlags';
 import { supabase } from '../lib/supabase';
 
@@ -61,6 +62,10 @@ export async function recordBreakSession(
 
   // Opening and immediately leaving a break adds no recorded time.
   if (seconds < 1) return false;
+
+  // With Analytics off, RISE doesn't keep break history (#87), so nothing is
+  // queued. The database also drops any that still arrive.
+  if (await loadAnalyticsDisabled()) return false;
 
   // Works without service, even after the login token has expired.
   const userId = await resolveQueueUserId();
