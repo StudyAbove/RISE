@@ -9,6 +9,13 @@ jest.mock('../../lib/devFlags', () => ({
   },
 }));
 
+// Lets each test turn Analytics off.
+let mockAnalyticsDisabled = false;
+
+jest.mock('../../features/settings/services/analyticsPreferenceService', () => ({
+  loadAnalyticsDisabled: () => mockAnalyticsDisabled,
+}));
+
 // Records each step of the query; awaiting it gives mockResult.
 let mockResult: { data: unknown; error: unknown } = { data: null, error: null };
 const mockFrom = jest.fn();
@@ -66,6 +73,7 @@ const saturdayNight = new Date(2026, 10, 28, 23, 30);
 describe('moodCheckInsRepository', () => {
   beforeEach(() => {
     mockDevFlags.skipAuth = false;
+    mockAnalyticsDisabled = false;
     mockResult = { data: null, error: null };
     jest.clearAllMocks();
   });
@@ -183,6 +191,13 @@ describe('moodCheckInsRepository', () => {
       mockResult = { data: null, error: new Error('offline') };
 
       await expect(saveCheckIn(saturdayNight, { tired: 2 })).rejects.toThrow('offline');
+    });
+
+    it("doesn't save while Analytics is off", async () => {
+      mockAnalyticsDisabled = true;
+
+      await expect(saveCheckIn(saturdayNight, { tired: 2 })).resolves.toBe(false);
+      expect(mockUpsert).not.toHaveBeenCalled();
     });
 
     it("doesn't save with the dev login skip on", async () => {

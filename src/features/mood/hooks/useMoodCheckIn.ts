@@ -8,8 +8,10 @@ import {
   type Mood,
   type MoodRatings,
 } from '../../../repositories/moodCheckInsRepository';
+import { loadAnalyticsDisabled } from '../../settings/services/analyticsPreferenceService';
 
-export type MoodSaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+/** 'analyticsOff': not saved, because the student turned Analytics off. */
+export type MoodSaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'analyticsOff';
 
 /**
  * Today's mood check-in (#63): loads it when Home opens, holds the student's
@@ -57,6 +59,12 @@ export function useMoodCheckIn(today: Date) {
   }, []);
 
   const save = useCallback(async () => {
+    // RISE doesn't keep mood history while Analytics is off in Settings.
+    if (await loadAnalyticsDisabled()) {
+      setSaveStatus('analyticsOff');
+      return;
+    }
+
     setSaveStatus('saving');
 
     try {
@@ -79,6 +87,6 @@ export function useMoodCheckIn(today: Date) {
     /** True once today's check-in exists, so the button says "Update". */
     checkedIn: saved !== null,
     /** At least one mood is set and something changed since it was saved. */
-    canSave: hasRating && changed && saveStatus !== 'saving',
+    canSave: hasRating && changed && saveStatus !== 'saving' && saveStatus !== 'analyticsOff',
   };
 }

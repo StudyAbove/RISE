@@ -33,7 +33,19 @@ jest.mock('../../../repositories/studySessionsRepository', () => ({
   getTotalStudySeconds: (since?: Date) => mockGetTotalStudySeconds(since),
 }));
 
+const mockLoadAnalyticsDisabled = jest.fn();
+const mockFetchAnalyticsDisabled = jest.fn();
+jest.mock('../../settings/services/analyticsPreferenceService', () => ({
+  loadAnalyticsDisabled: () => mockLoadAnalyticsDisabled(),
+  fetchAnalyticsDisabled: () => mockFetchAnalyticsDisabled(),
+}));
+
+const OFF_MESSAGE =
+  'Analytics are off. If you want to track your study time, mood trends, and break breakdowns, go to settings';
+
 beforeEach(() => {
+  mockLoadAnalyticsDisabled.mockResolvedValue(false);
+  mockFetchAnalyticsDisabled.mockResolvedValue(false);
   // Sunday, November 15, 2026; the week began Monday, November 9.
   jest.useFakeTimers({ now: new Date(2026, 10, 15, 18, 0) });
   mockGetTotalStudySeconds.mockReset();
@@ -69,6 +81,36 @@ describe('AnalyticsScreen: time spent studying (#49, AC3)', () => {
     await render(<AnalyticsScreen />);
 
     expect(await screen.findByLabelText('Time spent studying this week, not available')).toBeOnTheScreen();
+  });
+});
+
+describe('AnalyticsScreen: Analytics turned off in Settings', () => {
+  it('says Analytics are off instead of showing progress', async () => {
+    mockLoadAnalyticsDisabled.mockResolvedValue(true);
+    mockFetchAnalyticsDisabled.mockResolvedValue(true);
+    await render(<AnalyticsScreen />);
+
+    expect(await screen.findByText(OFF_MESSAGE)).toBeOnTheScreen();
+    expect(screen.queryByText('Time spent studying this week')).toBeNull();
+    expect(mockGetTotalStudySeconds).not.toHaveBeenCalled();
+  });
+
+  it('shows progress again once the profile says Analytics is back on', async () => {
+    mockLoadAnalyticsDisabled.mockResolvedValue(true);
+    mockFetchAnalyticsDisabled.mockResolvedValue(false);
+    mockGetTotalStudySeconds.mockResolvedValue(3600);
+    await render(<AnalyticsScreen />);
+
+    expect(await screen.findByText('1h')).toBeOnTheScreen();
+    expect(screen.queryByText(OFF_MESSAGE)).toBeNull();
+  });
+
+  it('hides progress once the profile says Analytics was turned off elsewhere', async () => {
+    mockFetchAnalyticsDisabled.mockResolvedValue(true);
+    mockGetTotalStudySeconds.mockResolvedValue(3600);
+    await render(<AnalyticsScreen />);
+
+    expect(await screen.findByText(OFF_MESSAGE)).toBeOnTheScreen();
   });
 });
 
