@@ -125,3 +125,54 @@ describe('AiSettingsRow', () => {
     expect(toggle().props.accessibilityState.checked).toBe(true);
   });
 });
+
+describe('AI preference loading race', () => {
+  it('does not overwrite a newly saved preference with an older profile response', async () => {
+    jest.clearAllMocks();
+
+    mockLoadAiDisabled.mockResolvedValue(false);
+    mockSaveAiDisabled.mockResolvedValue(undefined);
+
+    let resolveProfile!: (disabled: boolean) => void;
+
+    mockFetchAiDisabled.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        resolveProfile = resolve;
+      }),
+    );
+
+    await render(<AiSettingsRow />);
+
+    await waitFor(() => {
+      expect(mockFetchAiDisabled).toHaveBeenCalled();
+    });
+
+    if (toggle().props.accessibilityState.disabled) {
+      await act(async () => {
+        resolveProfile(false);
+      });
+    }
+
+    await act(async () => {
+      fireEvent.press(toggle());
+    });
+
+    await act(async () => {
+      fireEvent.press(
+        screen.getByLabelText('Confirm turning off AI assistance'),
+      );
+    });
+
+    await waitFor(() => {
+      expect(mockSaveAiDisabled).toHaveBeenCalledWith(true);
+      expect(toggle().props.accessibilityState.checked).toBe(false);
+    });
+
+    // A delayed response containing the previous preference arrives.
+    await act(async () => {
+      resolveProfile(false);
+    });
+
+    expect(toggle().props.accessibilityState.checked).toBe(false);
+  });
+});

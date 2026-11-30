@@ -54,6 +54,8 @@ export function AiSettingsRow() {
   // null until this device's copy of the choice is read.
   ] = useState<boolean | null>(null);
 
+  const [isLoadingPreference, setIsLoadingPreference] = useState(true);
+
   const [
     isWarningVisible,
     setIsWarningVisible,
@@ -89,6 +91,9 @@ export function AiSettingsRow() {
           'Could not load AI preference:',
           error,
         );
+      })
+      .finally(() => {
+        if (active) setIsLoadingPreference(false);
       });
 
     return () => {
@@ -119,7 +124,7 @@ export function AiSettingsRow() {
   }
 
   function handleToggle() {
-    if (isSaving || aiDisabled === null) return;
+    if (isLoadingPreference || isSaving || aiDisabled === null) return;
 
     if (aiDisabled) {
       void save(false);
@@ -165,7 +170,7 @@ export function AiSettingsRow() {
           value={aiDisabled !== true}
           onPress={handleToggle}
           label={AI_TOGGLE_LABEL}
-          disabled={isSaving || aiDisabled === null}
+          disabled={isLoadingPreference || isSaving || aiDisabled === null}
         />
       </View>
 

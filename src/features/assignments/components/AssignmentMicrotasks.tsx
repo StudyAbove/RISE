@@ -16,7 +16,10 @@ import {
   setMicrotaskCompleted,
   type Microtask,
 } from '../../../repositories/microtasksRepository';
-import { loadAiDisabled } from '../../settings/services/aiPreferenceService';
+import {
+  fetchAiDisabled,
+  loadAiDisabled,
+} from '../../settings/services/aiPreferenceService';
 import { colors, statusColors } from '../../../theme/colors';
 import { textStyles } from '../../../theme/typography';
 import { formatEstimate } from '../utils/assignmentEstimate';
@@ -52,7 +55,7 @@ export function AssignmentMicrotasks({
   const [updatingTaskId, setUpdatingTaskId] = useState<string | null>(null);
   const [completionError, setCompletionError] = useState('');
   // Turned off in Settings: saved tasks still show, new ones aren't made.
-  // Read from this device's copy before the tasks are shown.
+  // Refresh the profile preference, falling back to this device's copy.
   const [aiDisabled, setAiDisabled] = useState(false);
   const completionInProgress = useRef(false);
 
@@ -72,7 +75,9 @@ export function AssignmentMicrotasks({
       setGenerating(false);
 
       try {
-        const aiOff = await loadAiDisabled();
+        const aiOff = await fetchAiDisabled().catch(
+          () => loadAiDisabled(),
+        );
 
         if (requestVersion.current !== version) return;
 

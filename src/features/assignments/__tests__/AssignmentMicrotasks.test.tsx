@@ -20,7 +20,10 @@ import {
   setMicrotaskCompleted,
   type Microtask,
 } from '../../../repositories/microtasksRepository';
-import { loadAiDisabled } from '../../settings/services/aiPreferenceService';
+import {
+  fetchAiDisabled,
+  loadAiDisabled,
+} from '../../settings/services/aiPreferenceService';
 import { AssignmentMicrotasks } from '../components/AssignmentMicrotasks';
 
 // These tests use sample responses, not real accounts or AI requests.
@@ -33,10 +36,12 @@ jest.mock('../../../repositories/microtasksRepository', () => ({
 
 jest.mock('../../settings/services/aiPreferenceService', () => ({
   loadAiDisabled: jest.fn(async () => false),
+  fetchAiDisabled: jest.fn(async () => false),
 }));
 
 const mockFetch = jest.mocked(fetchMicrotasks);
 const mockLoadAiDisabled = jest.mocked(loadAiDisabled);
+const mockFetchAiDisabled = jest.mocked(fetchAiDisabled);
 const mockGenerate = jest.mocked(requestMicrotaskGeneration);
 const mockSetCompleted = jest.mocked(setMicrotaskCompleted);
 
@@ -78,7 +83,8 @@ beforeEach(() => {
   mockGenerate.mockReset();
   mockSetCompleted.mockReset();
   mockSetCompleted.mockResolvedValue(false);
-  mockLoadAiDisabled.mockResolvedValue(false);
+  mockLoadAiDisabled.mockReset().mockResolvedValue(false);
+  mockFetchAiDisabled.mockReset().mockResolvedValue(false);
 
   mockFetch.mockResolvedValue([]);
   mockGenerate.mockResolvedValue({
@@ -212,7 +218,7 @@ describe('AssignmentMicrotasks', () => {
   });
 
   it('does not generate tasks when AI is turned off in Settings', async () => {
-    mockLoadAiDisabled.mockResolvedValue(true);
+    mockFetchAiDisabled.mockResolvedValue(true);
 
     await render(<AssignmentMicrotasks assignment={assignment} />);
 
@@ -222,6 +228,55 @@ describe('AssignmentMicrotasks', () => {
 
     expect(mockGenerate).not.toHaveBeenCalled();
     expect(screen.queryByText('Try again')).toBeNull();
+  });
+
+  it('allows generation when AI was re-enabled on another device', async () => {
+    mockLoadAiDisabled.mockResolvedValue(true);
+    mockFetchAiDisabled.mockResolvedValue(false);
+
+    await render(<AssignmentMicrotasks assignment={assignment} />);
+
+    expect(mockFetchAiDisabled).toHaveBeenCalled();
+    expect(mockGenerate).toHaveBeenCalledWith(assignment.id);
+    expect(mockLoadAiDisabled).not.toHaveBeenCalled();
+  });
+
+  it('prevents generation when AI was disabled on another device', async () => {
+    mockLoadAiDisabled.mockResolvedValue(false);
+    mockFetchAiDisabled.mockResolvedValue(true);
+
+    await render(<AssignmentMicrotasks assignment={assignment} />);
+
+    expect(
+      await screen.findByText(/AI features are turned off in Settings/),
+    ).toBeTruthy();
+
+    expect(mockGenerate).not.toHaveBeenCalled();
+    expect(mockLoadAiDisabled).not.toHaveBeenCalled();
+  });
+
+  it('uses the cached disabled preference when the profile cannot load', async () => {
+    mockFetchAiDisabled.mockRejectedValue(new Error('offline'));
+    mockLoadAiDisabled.mockResolvedValue(true);
+
+    await render(<AssignmentMicrotasks assignment={assignment} />);
+
+    expect(
+      await screen.findByText(/AI features are turned off in Settings/),
+    ).toBeTruthy();
+
+    expect(mockLoadAiDisabled).toHaveBeenCalled();
+    expect(mockGenerate).not.toHaveBeenCalled();
+  });
+
+  it('uses the cached enabled preference when the profile cannot load', async () => {
+    mockFetchAiDisabled.mockRejectedValue(new Error('offline'));
+    mockLoadAiDisabled.mockResolvedValue(false);
+
+    await render(<AssignmentMicrotasks assignment={assignment} />);
+
+    expect(mockLoadAiDisabled).toHaveBeenCalled();
+    expect(mockGenerate).toHaveBeenCalledWith(assignment.id);
   });
 
   it('lets the student retry a failed task load', async () => {
