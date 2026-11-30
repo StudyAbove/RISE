@@ -49,7 +49,7 @@ describe('buildEstimatePrompt', () => {
 });
 
 describe('readEstimates', () => {
-  it('rounds times and keeps them within what the database allows', () => {
+  it('rounds times and keeps them between 5 minutes and the 18 hours one plan covers', () => {
     expect(
       readEstimates(
         [
@@ -62,7 +62,7 @@ describe('readEstimates', () => {
     ).toEqual([
       { id: 'a1', minutes: 45, kind: 'homework' },
       { id: 'a2', minutes: 5, kind: 'discussion' },
-      { id: 'a3', minutes: 6000, kind: 'project' },
+      { id: 'a3', minutes: 1080, kind: 'project' },
     ]);
   });
 
@@ -79,5 +79,23 @@ describe('readEstimates', () => {
         ['a1', 'a2', 'a3'],
       ),
     ).toEqual([{ id: 'a1', minutes: 60, kind: 'quiz' }]);
+  });
+
+  it('keeps title-only assignments between 1 and 3 hours (#198)', () => {
+    expect(
+      readEstimates(
+        [
+          { id: 'a1', minutes: 20, kind: 'homework' },
+          { id: 'a2', minutes: 600, kind: 'project' },
+          { id: 'a3', minutes: 20, kind: 'discussion' },
+        ],
+        ['a1', 'a2', 'a3'],
+        ['a1', 'a2'],
+      ),
+    ).toEqual([
+      { id: 'a1', minutes: 60, kind: 'homework' },
+      { id: 'a2', minutes: 180, kind: 'project' },
+      { id: 'a3', minutes: 20, kind: 'discussion' },
+    ]);
   });
 });

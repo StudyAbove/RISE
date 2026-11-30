@@ -140,10 +140,10 @@ const RiseModal = (() => {
     syllabusMethod: () => `
       <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rise-title">
         <div class="brand brand--start"><img src="${asset('images/rise-logo.svg')}" alt="">Rise</div>
-        <h2 class="title title--start" id="rise-title">To save syllabi information:</h2>
+        <h2 class="title title--start" id="rise-title">Extract Syllabus Information</h2>
         <div class="syllabus-method-options">
-          <button class="button" type="button" data-action="manual">Manually Type</button>
-          <button class="button" type="button" data-action="ai">AI Pull</button>
+          <button class="button" type="button" data-action="manual">Manual Input</button>
+          <button class="button" type="button" data-action="ai">AI Extract</button>
         </div>
         <p class="error" role="alert" data-slot="method-error" hidden></p>
       </div>`,
@@ -204,6 +204,7 @@ const RiseModal = (() => {
 
     syllabusMissingSummary: () => `
       <div class="dialog dialog--centered" role="dialog" aria-modal="true" aria-labelledby="rise-title">
+        <div class="brand"><img src="${asset('images/rise-logo.svg')}" alt="">Rise</div>
         <h2 class="title title--large" id="rise-title">Review complete</h2>
         <section class="syllabus-warning" role="alert">
           <div class="syllabus-warning__label">Warning</div>
@@ -499,6 +500,25 @@ const RiseModal = (() => {
 
   function showSyllabusMethod({ courses }) {
     const overlay = render('syllabusMethod');
+    const aiButton = overlay.querySelector('[data-action="ai"]');
+    let prefetchStarted = false;
+    let prefetchPromise;
+    function prefetchSelectedCourses() {
+      if (prefetchStarted || !courses.length) return prefetchPromise;
+      prefetchStarted = true;
+      const selectedCourses = courses.map(({ courseId, canvasCourseId, code, name }) => ({
+        courseId, canvasCourseId, code, name,
+      }));
+      prefetchPromise = sendToRise({
+        type: 'prefetchSyllabusCourses',
+        courses: selectedCourses,
+      }).catch(() => null);
+      return prefetchPromise;
+    }
+    // Use the decision screen time to warm every selected class; keyboard
+    // users get the same prefetch when AI Extract receives focus.
+    aiButton.addEventListener('pointerenter', prefetchSelectedCourses, { once: true });
+    aiButton.addEventListener('focus', prefetchSelectedCourses, { once: true });
 
     async function beginFlow(mode, button) {
       const manualButton = overlay.querySelector('[data-action="manual"]');
@@ -509,6 +529,7 @@ const RiseModal = (() => {
       const errorText = overlay.querySelector('[data-slot="method-error"]');
       errorText.hidden = true;
       try {
+        if (mode !== 'manual') await prefetchSelectedCourses();
         await sendToRise({
           type: 'startSyllabusSourceFlow',
           mode,
@@ -523,12 +544,12 @@ const RiseModal = (() => {
         errorText.hidden = false;
         aiButton.disabled = false;
         manualButton.disabled = false;
-        button.textContent = mode === 'manual' ? 'Manually Type' : 'AI Pull';
+        button.textContent = mode === 'manual' ? 'Manual Input' : 'AI Extract';
       }
     }
 
     overlay.querySelector('[data-action="manual"]').addEventListener('click', (event) => beginFlow('manual', event.currentTarget));
-    overlay.querySelector('[data-action="ai"]').addEventListener('click', (event) => beginFlow('ai', event.currentTarget));
+    aiButton.addEventListener('click', (event) => beginFlow('ai', event.currentTarget));
   }
 
   function showSyllabusReviews({ reviews, onSave, manual = false, onDone = close }) {

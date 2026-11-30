@@ -19,13 +19,17 @@ import WarningIcon from '../../../../assets/icons/warning.svg';
 import DeleteAccountIcon from '../../../../assets/icons/settings-delete-account.svg';
 import CalendarIcon from '../../../../assets/icons/settings-calendar.svg';
 import SettingsChevronIcon from '../../../../assets/icons/settings-chevron-right.svg';
+import AppTourIcon from '../../../../assets/icons/settings-app-tour.svg';
 
 import {
   BackButton,
 } from '../../../components/BackButton';
 import { CanvasSettingsRow } from '../../canvas/components/CanvasSettingsRow';
 import { NotificationSettingsRow } from '../components/NotificationSettingsRow';
+import { StreakTrackingSettingsRow } from '../components/StreakTrackingSettingsRow';
 import { AccountSettingsRow } from '../components/AccountSettingsRow';
+import { useNavigation } from '@react-navigation/native';
+import { requestAppTourReplay } from '../../appTour/AppTourController';
 
 import {
   CalendarConnectionModal,
@@ -73,6 +77,7 @@ const chevronRightIcon =
   );
 
 export function SettingsScreen() {
+  const navigation = useNavigation();
   const insets =
     useSafeAreaInsets();
 
@@ -573,6 +578,8 @@ export function SettingsScreen() {
 
         <NotificationSettingsRow />
 
+        <StreakTrackingSettingsRow />
+
         <Pressable
           style={({
             pressed,
@@ -605,6 +612,30 @@ export function SettingsScreen() {
             Logout
           </Text>
         </Pressable>
+
+        <View style={styles.appTourSection}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Replay app tour"
+            onPress={() => {
+              requestAppTourReplay();
+              navigation.navigate('MainTabs', { screen: 'Home' });
+            }}
+            style={({ pressed }) => [
+              styles.appTourButton,
+              pressed && styles.pressed,
+            ]}
+          >
+            <AppTourIcon width={18} height={18} />
+            <Text style={styles.appTourText}>
+              App Tour
+            </Text>
+          </Pressable>
+
+          <Text style={styles.appTourCaption}>
+            Get to know RISE again.
+          </Text>
+        </View>
       </View>
 
       <CalendarConnectionModal

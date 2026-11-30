@@ -1711,3 +1711,12 @@ describe(
 
   },
 );
+
+// Settings uses navigation to replay the app tour.
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useNavigation: () => ({
+    navigate: jest.fn(),
+    goBack: jest.fn(),
+  }),
+}));

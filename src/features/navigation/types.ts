@@ -20,7 +20,10 @@ export type RootStackParamList = {
   OnboardingComplete: { calendarConnected: boolean };
   MainTabs: NavigatorScreenParams<MainTabParamList>;
   Settings: undefined;
-  AssignmentDetails: { assignmentId: string };
+  AssignmentDetails: {
+    assignmentId: string;
+    selectTasks?: boolean;
+  };
   // The tools in the "Feeling stuck?" help menu (#70).
   Breathing: undefined;
   ExtensionEmail: undefined;
@@ -29,6 +32,8 @@ export type RootStackParamList = {
   ClassWeek: { courseId: string; courseLabel: string };
   /** Streak details, opened from the streak indicator on Home (#7). */
   Streak: undefined;
+  /** Mood trends, opened from the Mood trends card on Analytics (#52). */
+  MoodTrends: undefined;
   FocusSession: {
     assignmentId: string;
     assignmentTitle: string;

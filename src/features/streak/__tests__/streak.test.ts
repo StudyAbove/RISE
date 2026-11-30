@@ -155,6 +155,35 @@ describe('calculateStreak', () => {
     expect(calculateStreak([onTime(9), onTime(10), addedInRise], now).current).toBe(2);
   });
 
+  describe('work turned in offline (#175)', () => {
+    // Due last night and not marked done.
+    const notDone = (submissionTypes: string[] | null) =>
+      assignment({ dueAt: new Date(2026, 10, 10, 23, 59), submissionTypes });
+
+    it("doesn't break for paper or in-class work that isn't marked done", () => {
+      expect(
+        calculateStreak([onTime(9), notDone(['on_paper']), notDone(['none'])], now).current,
+      ).toBe(1);
+    });
+
+    it("doesn't add a day for paper work once it's graded", () => {
+      const graded = assignment({ ...onTime(10), submissionTypes: ['on_paper'] });
+
+      expect(calculateStreak([graded], now).current).toBe(0);
+    });
+
+    it('still counts work that can also be turned in online', () => {
+      expect(
+        calculateStreak([onTime(9), notDone(['on_paper', 'online_upload'])], now).current,
+      ).toBe(0);
+    });
+
+    it('treats unknown or missing submission types as online', () => {
+      expect(calculateStreak([onTime(9), notDone([])], now).current).toBe(0);
+      expect(calculateStreak([onTime(9), notDone(null)], now).current).toBe(0);
+    });
+  });
+
   it('ignores assignments with no due date or no completion date', () => {
     expect(
       calculateStreak(
@@ -272,6 +301,34 @@ describe('calculateStreak', () => {
       expect(
         titles([turnedIn('Lab 1', 9), assignment({ dueAt: new Date(2026, 10, 10, 23, 59) })]),
       ).toEqual([]);
+    });
+  });
+
+  describe('while streak tracking is off (#15)', () => {
+    const notDone = (day: number) => assignment({ dueAt: new Date(2026, 10, day, 23, 59) });
+    // Off from the 8th through the end of the 9th.
+    const paused = [{ start: new Date(2026, 10, 8, 0, 0), end: new Date(2026, 10, 9, 23, 59) }];
+
+    it("doesn't break for a miss while tracking was off", () => {
+      expect(calculateStreak([onTime(6), onTime(7), notDone(8)], now, paused).current).toBe(2);
+    });
+
+    it("doesn't add days for work turned in while tracking was off", () => {
+      expect(calculateStreak([onTime(7), onTime(8), onTime(9)], now, paused).current).toBe(1);
+    });
+
+    it('picks up where it left off once tracking is back on', () => {
+      expect(
+        calculateStreak([onTime(6), onTime(7), notDone(9), onTime(10), onTime(11)], now, paused),
+      ).toMatchObject({ current: 4, longest: 4 });
+    });
+
+    it('counts nothing after tracking was turned off and is still off', () => {
+      const stillOff = [{ start: new Date(2026, 10, 9, 0, 0), end: null }];
+
+      expect(
+        calculateStreak([onTime(7), onTime(8), notDone(9), onTime(10)], now, stillOff).current,
+      ).toBe(2);
     });
   });
 

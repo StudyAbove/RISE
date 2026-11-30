@@ -1,6 +1,7 @@
 import { addDays, isSameDay, startOfDay, startOfWeek } from 'date-fns';
 
 import type { Assignment } from '../../../repositories/assignmentsRepository';
+import type { PausedPeriod } from '../services/streakTrackingService';
 
 /**
  * Streak rules (#13), used by the Streak page (#7):
@@ -9,6 +10,10 @@ import type { Assignment } from '../../../repositories/assignmentsRepository';
  *   done late) breaks the streak.
  * - A day with nothing turned in and nothing missed doesn't add a day or
  *   break the streak.
+ * - Work that can't be turned in online (on paper, in class) doesn't count
+ *   either way, since Canvas has no submission time for it (#175).
+ * - While streak tracking is turned off (#15), nothing counts either way, so
+ *   the streak picks up where it left off.
  */
 
 export type StreakDay = {
@@ -40,6 +45,18 @@ export type StreakSummary = {
 
 type StreakEvent = { type: 'submitted' | 'missed'; time: Date; assignment: Assignment };
 
+// Canvas submission types that mean the work isn't turned in on Canvas.
+const OFFLINE_SUBMISSION_TYPES = new Set(['on_paper', 'none', 'not_graded']);
+
+/** True when every way to turn the work in is offline. Unknown types count as online. */
+function isTurnedInOffline(submissionTypes: string[] | null | undefined) {
+  return (
+    !!submissionTypes &&
+    submissionTypes.length > 0 &&
+    submissionTypes.every((type) => OFFLINE_SUBMISSION_TYPES.has(type))
+  );
+}
+
 function isOnTime(completedAt: Date, dueAt: Date) {
   return completedAt.getTime() <= dueAt.getTime();
 }
@@ -49,10 +66,10 @@ function getStreakEvents(assignments: Assignment[], now: Date): StreakEvent[] {
   const events: StreakEvent[] = [];
 
   for (const assignment of assignments) {
-    const { completed, completedAt, dueAt, source } = assignment;
+    const { completed, completedAt, dueAt, source, submissionTypes } = assignment;
 
     // Without a due date there's no "on time", so it doesn't affect the streak.
-    if (!dueAt) continue;
+    if (!dueAt || isTurnedInOffline(submissionTypes)) continue;
 
     if (completed && completedAt) {
       events.push(
@@ -71,8 +88,32 @@ function getStreakEvents(assignments: Assignment[], now: Date): StreakEvent[] {
   return events.sort((a, b) => a.time.getTime() - b.time.getTime());
 }
 
-export function calculateStreak(assignments: Assignment[], now: Date): StreakSummary {
-  const events = getStreakEvents(assignments, now);
+/** True when `time` falls in a period streak tracking was off. */
+function isPaused(time: Date, pausedPeriods: PausedPeriod[], now: Date) {
+  return pausedPeriods.some(
+    ({ start, end }) =>
+      time.getTime() >= start.getTime() && time.getTime() <= (end ?? now).getTime(),
+  );
+}
+
+/**
+ * Every assignment turned in on time, oldest first, using the same rules as
+ * the streak. Badges (#9) count these.
+ */
+export function getOnTimeSubmissions(assignments: Assignment[], now: Date): StreakAssignment[] {
+  return getStreakEvents(assignments, now)
+    .filter((event) => event.type === 'submitted')
+    .map(({ assignment, time }) => ({ assignment, completedAt: time }));
+}
+
+export function calculateStreak(
+  assignments: Assignment[],
+  now: Date,
+  pausedPeriods: PausedPeriod[] = [],
+): StreakSummary {
+  const events = getStreakEvents(assignments, now).filter(
+    (event) => !isPaused(event.time, pausedPeriods, now),
+  );
 
   let current = 0;
   let longest = 0;
