@@ -156,7 +156,7 @@ describe('OfficeHoursScreen (#74)', () => {
 
     expect(Linking.openURL).toHaveBeenCalledWith('https://calendar.google.com/calendar/appointments/schedules/abc');
     // It stays one tap away after closing the popup.
-    expect(screen.getByRole('link', { name: 'Go to booking page' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open booking page' })).toBeTruthy();
   });
 
   it('writes an email asking for a free time when it’s by appointment', async () => {
@@ -217,10 +217,13 @@ describe('OfficeHoursScreen (#74)', () => {
     await render(<OfficeHoursScreen />);
     await chooseClass();
 
-    expect(await screen.findByText('No free time')).toBeTruthy();
     // Opens on next Tuesday, the first with a free time.
-    expect(screen.getByRole('header', { name: 'Tuesday, Dec 8' })).toBeTruthy();
+    expect(await screen.findByRole('header', { name: 'Tuesday, Dec 8' })).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'Tuesday, December 8, 1:00 – 1:15 PM' })).toBeTruthy();
+
+    // The full Tuesday says so above the calendar, not on top of the event.
+    await fireEvent.press(screen.getByRole('button', { name: 'Earlier office hours' }));
+    expect(screen.getByText('No free time this day. Try the next one.')).toBeTruthy();
   });
 
   it('moves to the next office hours day with the arrows', async () => {
@@ -278,7 +281,7 @@ describe('OfficeHoursScreen (#74)', () => {
     expect(screen.queryByText('Pick a time')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add to calendar' })).toBeNull();
 
-    await fireEvent.press(screen.getByRole('link', { name: 'Go to booking page' }));
+    await fireEvent.press(screen.getByRole('link', { name: 'Open booking page' }));
     expect(Linking.openURL).toHaveBeenCalledWith('https://calendar.app.google/abc');
     expect(mockCreateEvent).not.toHaveBeenCalled();
   });

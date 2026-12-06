@@ -146,12 +146,10 @@ export const styles = StyleSheet.create({
     fontFamily: fonts.heading.bold,
   },
   noTimes: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
+    marginBottom: 4,
     textAlign: 'center',
     fontFamily: fonts.body.medium,
-    fontSize: 12,
+    fontSize: 13,
     color: colors.mutedGrayGreen,
   },
   pressed: {

@@ -356,13 +356,6 @@ export function OfficeHoursScreen() {
             Your professor books office hours through their own scheduling page, which shows the times that are
             still open.
           </Text>
-          <Pressable
-            accessibilityRole="link"
-            onPress={() => openLink(mode.link)}
-            style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-          >
-            <Text style={styles.primaryButtonText}>Go to booking page</Text>
-          </Pressable>
         </View>
       )}
 

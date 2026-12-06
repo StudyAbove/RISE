@@ -121,6 +121,11 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now, accent }: Pr
         </Pressable>
       </View>
 
+      {/* Above the grid, so it never sits on top of an event. */}
+      {page.days.every((day) => day.times.length === 0) && (
+        <Text style={styles.noTimes}>No free time this day. Try the next one.</Text>
+      )}
+
       <ScrollView
         ref={scrollRef}
         horizontal
@@ -224,9 +229,6 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now, accent }: Pr
                         );
                       })}
 
-                      {day.times.length === 0 && (
-                        <Text style={[styles.noTimes, { top: y(day.sessions[0].start) + 8 }]}>No free time</Text>
-                      )}
                     </View>
                   </View>
                 );
