@@ -47,7 +47,7 @@ const walkIn: OfficeHoursInfo = {
 const bookingPage: OfficeHoursInfo = {
   professorName: 'Fahd Albinali',
   professorEmail: null,
-  slots: [{ dayOfWeek: 1, start: '09:00', end: '09:30', location: null, bookingLink: 'https://calendar.google.com/book', requiredBooking: true }],
+  slots: [{ dayOfWeek: 1, start: '09:00', end: '09:30', location: null, bookingLink: 'https://calendar.google.com/calendar/appointments/schedules/abc', requiredBooking: true }],
 };
 
 const byAppointment: OfficeHoursInfo = {
@@ -104,13 +104,13 @@ describe('OfficeHoursScreen (#74)', () => {
 
     // The calendar opens on the first office hours day with a free time,
     // showing the class that takes up the start of it.
-    expect(await screen.findByText('Tomorrow, Dec 1')).toBeTruthy();
+    expect(await screen.findByRole('header', { name: 'Tuesday, Dec 1' })).toBeTruthy();
     expect(screen.getByLabelText('Busy: CECS 448, 12:30 – 1:15 PM')).toBeTruthy();
 
     // The syllabus hours, with the Zoom link tappable.
-    expect(await screen.findByText('Neal Terrell’s office hours')).toBeTruthy();
-    expect(screen.getByText('Tue 1:00 – 2:00 PM')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'https://csulb.zoom.us/j/1' })).toBeTruthy();
+    expect(await screen.findByText('Office hours with Neal Terrell')).toBeTruthy();
+    expect(screen.getByLabelText('Tuesday: 1–2p')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Join on Zoom' })).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('radio', { name: 'Tuesday, December 1, 1:30 – 1:45 PM' }));
 
@@ -152,7 +152,7 @@ describe('OfficeHoursScreen (#74)', () => {
     expect(await screen.findByText('Booking required')).toBeTruthy();
     await fireEvent.press(screen.getByRole('link', { name: 'Open link' }));
 
-    expect(Linking.openURL).toHaveBeenCalledWith('https://calendar.google.com/book');
+    expect(Linking.openURL).toHaveBeenCalledWith('https://calendar.google.com/calendar/appointments/schedules/abc');
     // It stays one tap away after closing the popup.
     expect(screen.getByRole('link', { name: 'Open scheduling page' })).toBeTruthy();
   });
@@ -239,12 +239,12 @@ describe('OfficeHoursScreen (#74)', () => {
 
     await render(<OfficeHoursScreen />);
     await chooseClass();
-    expect(await screen.findByText('Neal Terrell’s office hours')).toBeTruthy();
+    expect(await screen.findByText('Office hours with Neal Terrell')).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Class, CECS 323' }));
     await fireEvent.press(screen.getByRole('button', { name: 'CECS 323, Database Fundamentals' }));
 
-    expect(screen.getByText('Neal Terrell’s office hours')).toBeTruthy();
+    expect(screen.getByText('Office hours with Neal Terrell')).toBeTruthy();
     expect(screen.queryByText(/doesn’t have this class’s syllabus yet/)).toBeNull();
   });
 });

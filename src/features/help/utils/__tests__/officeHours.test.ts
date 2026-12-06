@@ -6,7 +6,9 @@ import {
   pageOfficeHoursDays,
   formatSlot,
   formatDayHeading,
-  formatOfficeHoursList,
+  formatCompactRange,
+  getLinkLabel,
+  getOfficeHoursWeek,
   formatSuggestion,
   getBookingMode,
   groupByDay,
@@ -146,24 +148,33 @@ describe('office hours text (#74)', () => {
     expect(formatSuggestion(tomorrow, now)).toBe('Tomorrow · 1:00 – 1:30 PM');
   });
 
-  it('lists the office hours Monday to Sunday, one line a day', () => {
-    expect(
-      formatOfficeHoursList([
-        slot({ dayOfWeek: 2, start: '09:00', end: '09:30' }),
-        slot({ dayOfWeek: 4, start: '13:00', end: '14:00' }),
-        slot({ dayOfWeek: 0, start: '10:00', end: '11:00' }),
-        slot({ dayOfWeek: 1, start: '09:00', end: '09:30' }),
-        slot({ dayOfWeek: 2, start: '13:00', end: '14:00' }),
-        slot({ dayOfWeek: 4, start: '09:00', end: '09:30' }),
-        slot({ dayOfWeek: null, start: null, end: null, requiredBooking: true }),
-      ]),
-    ).toEqual([
-      'Mon 9:00 – 9:30 AM',
-      'Tue 9:00 – 9:30 AM · 1:00 – 2:00 PM',
-      'Thu 9:00 – 9:30 AM · 1:00 – 2:00 PM',
-      'Sun 10:00 – 11:00 AM',
-      'By appointment',
+  it('lays the office hours out as a week, Monday first, with compact times', () => {
+    expect(formatCompactRange('09:00', '09:30')).toBe('9–9:30a');
+    expect(formatCompactRange('11:00', '12:30')).toBe('11–12:30p');
+    expect(formatCompactRange('13:00', '14:00')).toBe('1–2p');
+
+    const week = getOfficeHoursWeek([
+      slot({ dayOfWeek: 2, start: '13:00', end: '14:00' }),
+      slot({ dayOfWeek: 2, start: '09:00', end: '09:30' }),
+      slot({ dayOfWeek: 1, start: '09:00', end: '09:30' }),
+      slot({ dayOfWeek: null, start: null, end: null, requiredBooking: true }),
     ]);
+
+    expect(week.map(({ name, sessions }) => [name, sessions])).toEqual([
+      ['Mon', ['9–9:30a']],
+      ['Tue', ['9–9:30a', '1–2p']],
+      ['Wed', []],
+      ['Thu', []],
+      ['Fri', []],
+    ]);
+    // The weekend shows only when it has office hours.
+    expect(getOfficeHoursWeek([slot({ dayOfWeek: 6 })]).map(({ name }) => name)).toContain('Sat');
+  });
+
+  it('names a syllabus link by what it opens', () => {
+    expect(getLinkLabel('https://csulb.zoom.us/j/1')).toBe('Join on Zoom');
+    expect(getLinkLabel('https://calendar.google.com/calendar/appointments/schedules/x')).toBe('Open booking page');
+    expect(getLinkLabel('https://example.edu/page')).toBe('Open link');
   });
 
   it('meets in the syllabus room, or on the Zoom link', () => {

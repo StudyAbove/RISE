@@ -8,16 +8,18 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { format, setHours, startOfDay } from 'date-fns';
 
 import ChevronLeftIcon from '../../../../assets/icons/calendar/chevron-left.svg';
+import { colors } from '../../../theme/colors';
 import {
   formatDayHeading,
   formatRange,
   type OfficeHoursPage,
   type Suggestion,
 } from '../utils/officeHours';
-import { CARD_PADDING, HOUR_HEIGHT, PAGE_INSET, styles } from './OfficeHoursCalendar.styles';
+import { HOUR_HEIGHT, PAGE_INSET, styles } from './OfficeHoursCalendar.styles';
 
 type Props = {
   pages: OfficeHoursPage[];
@@ -25,6 +27,8 @@ type Props = {
   chosen: number | null;
   onChoose: (time: Suggestion) => void;
   now: Date;
+  /** The class's color and its light tint, so the calendar matches the class. */
+  accent: { color: string; tint: string };
 };
 
 /** "Tue, Dec 8", or "Tue, Dec 8 – Wed, Dec 9" for a two-day page. */
@@ -36,17 +40,25 @@ function pageLabel(page: OfficeHoursPage) {
     : format(first, 'EEEE, MMM d');
 }
 
+function CheckIcon() {
+  return (
+    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" accessible={false}>
+      <Path d="M20 6L9 17L4 12" stroke={colors.deepOlive} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
 /**
  * Book office hours as a small calendar (#74): each page is an office hours
  * day, or two in a row side by side, showing only the hours around the
- * sessions. The sessions are a soft band, the student's own events sit in
- * gray, and each free time is a block to tap. Swipe for the next office hours
- * day, into the following weeks.
+ * sessions. Office hours are tinted in the class's color, the student's own
+ * events sit in gray, and each free time is a pill to tap. Swipe or use the
+ * arrows for the next office hours day, into the following weeks.
  */
-export function OfficeHoursCalendar({ pages, chosen, onChoose, now }: Props) {
+export function OfficeHoursCalendar({ pages, chosen, onChoose, now, accent }: Props) {
   const scrollRef = useRef<ScrollView>(null);
-  // A page is as wide as the card's inside; start from the screen's width so
-  // the first page draws right away, then use the measured width.
+  // Pages are exactly as wide as the area they scroll in; start from the
+  // screen's width so the first page draws right away, then measure.
   const { width: windowWidth } = useWindowDimensions();
   const [width, setWidth] = useState(Math.max(0, windowWidth - PAGE_INSET));
   // Open on the first page with a free time.
@@ -71,7 +83,7 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now }: Props) {
   const page = pages[Math.min(pageIndex, pages.length - 1)];
 
   return (
-    <View style={styles.card} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width - 2 * CARD_PADDING)}>
+    <View style={styles.card}>
       <View style={styles.header}>
         <Pressable
           accessibilityRole="button"
@@ -109,102 +121,127 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now }: Props) {
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         contentOffset={{ x: firstOpen * width, y: 0 }}
+        onLayout={({ nativeEvent }) => {
+          if (Math.abs(nativeEvent.layout.width - width) > 0.5) {
+            setWidth(nativeEvent.layout.width);
+            scrollRef.current?.scrollTo({ x: pageIndex * nativeEvent.layout.width, animated: false });
+          }
+        }}
         onMomentumScrollEnd={onScrollEnd}
       >
-        {width > 0 &&
-          pages.map((item) => {
-            const hours = Array.from({ length: item.endHour - item.startHour + 1 }, (_, i) => item.startHour + i);
-            const height = (item.endHour - item.startHour) * HOUR_HEIGHT;
+        {pages.map((item) => {
+          const hours = Array.from({ length: item.endHour - item.startHour + 1 }, (_, i) => item.startHour + i);
+          const height = (item.endHour - item.startHour) * HOUR_HEIGHT;
+          const twoDays = item.days.length > 1;
 
-            return (
-              <View key={item.days[0].day.getTime()} style={[styles.page, { width }]}>
-                {/* Hour labels down the left, shared by the page's days. */}
-                <View style={styles.gutter}>
-                  <View style={styles.dayHeaderSpace} />
-                  <View style={{ height }}>
-                    {hours.map((hour) => (
-                      <Text key={hour} style={[styles.hourLabel, { top: (hour - item.startHour) * HOUR_HEIGHT }]}>
-                        {format(setHours(startOfDay(now), hour), 'h a')}
-                      </Text>
-                    ))}
-                  </View>
+          return (
+            <View key={item.days[0].day.getTime()} style={[styles.page, { width }]}>
+              {/* Hour labels down the left, shared by the page's days. */}
+              <View style={styles.gutter}>
+                {twoDays && <View style={styles.dayHeaderSpace} />}
+                <View style={[styles.gutterHours, { height }]}>
+                  {hours.map((hour) => (
+                    <Text key={hour} style={[styles.hourLabel, { top: (hour - item.startHour) * HOUR_HEIGHT }]}>
+                      {format(setHours(startOfDay(now), hour), 'h a')}
+                    </Text>
+                  ))}
                 </View>
+              </View>
 
-                {item.days.map((day) => {
-                  const top = setHours(startOfDay(day.day), item.startHour).getTime();
-                  const bottom = setHours(startOfDay(day.day), item.endHour).getTime();
-                  const y = (date: Date) => ((Math.max(top, Math.min(bottom, date.getTime())) - top) / 3_600_000) * HOUR_HEIGHT;
+              {item.days.map((day) => {
+                const top = setHours(startOfDay(day.day), item.startHour).getTime();
+                const bottom = setHours(startOfDay(day.day), item.endHour).getTime();
+                const y = (date: Date) => ((Math.max(top, Math.min(bottom, date.getTime())) - top) / 3_600_000) * HOUR_HEIGHT;
 
-                  return (
-                    <View key={day.day.getTime()} style={styles.column}>
+                return (
+                  <View key={day.day.getTime()} style={styles.column}>
+                    {twoDays && (
                       <Text numberOfLines={1} style={styles.dayHeader}>
                         {formatDayHeading(day.day, now)}
                       </Text>
+                    )}
 
-                      <View style={[styles.grid, { height }]}>
-                        {hours.map((hour) => (
-                          <View key={hour} style={[styles.hourLine, { top: (hour - item.startHour) * HOUR_HEIGHT }]} />
-                        ))}
-
-                        {/* Office hours, as a soft band. */}
-                        {day.sessions.map((session) => (
-                          <View
-                            key={session.start.getTime()}
-                            style={[styles.session, { top: y(session.start), height: y(session.end) - y(session.start) }]}
-                          />
-                        ))}
-
-                        {/* The student's own events around it. */}
-                        {day.events
-                          .filter((event) => event.end.getTime() > top && event.start.getTime() < bottom)
-                          .map((event) => (
+                    <View style={[styles.grid, { height }]}>
+                      {/* Hour lines, with lighter half-hour lines between. */}
+                      {hours.map((hour, index) => (
+                        <View key={hour}>
+                          <View style={[styles.hourLine, { top: (hour - item.startHour) * HOUR_HEIGHT }]} />
+                          {index < hours.length - 1 && (
                             <View
-                              key={event.id}
-                              accessible
-                              accessibilityLabel={`Busy: ${event.title}, ${formatRange(event.start, event.end)}`}
-                              style={[styles.event, { top: y(event.start), height: Math.max(18, y(event.end) - y(event.start)) }]}
-                            >
-                              <Text numberOfLines={1} style={styles.eventText}>
-                                {event.title}
-                              </Text>
-                            </View>
-                          ))}
+                              style={[styles.halfHourLine, { top: (hour - item.startHour + 0.5) * HOUR_HEIGHT }]}
+                            />
+                          )}
+                        </View>
+                      ))}
 
-                        {/* Free times to tap. */}
-                        {day.times.map((time) => {
-                          const selected = chosen === time.start.getTime();
+                      {/* Office hours, tinted in the class's color. */}
+                      {day.sessions.map((session) => (
+                        <View
+                          key={session.start.getTime()}
+                          style={[
+                            styles.session,
+                            {
+                              top: y(session.start),
+                              height: y(session.end) - y(session.start),
+                              backgroundColor: accent.tint,
+                              borderLeftColor: accent.color,
+                            },
+                          ]}
+                        />
+                      ))}
 
-                          return (
-                            <Pressable
-                              key={time.start.getTime()}
-                              accessibilityRole="radio"
-                              accessibilityLabel={`${format(time.start, 'EEEE, MMMM d')}, ${formatRange(time.start, time.end)}`}
-                              accessibilityState={{ selected }}
-                              onPress={() => onChoose(time)}
-                              style={({ pressed }) => [
-                                styles.time,
-                                { top: y(time.start) + 2 },
-                                selected && styles.timeChosen,
-                                pressed && styles.pressed,
-                              ]}
-                            >
-                              <Text style={[styles.timeText, selected && styles.timeTextChosen]}>
-                                {format(time.start, 'h:mm')}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
+                      {/* The student's own events around it. */}
+                      {day.events
+                        .filter((event) => event.end.getTime() > top && event.start.getTime() < bottom)
+                        .map((event) => (
+                          <View
+                            key={event.id}
+                            accessible
+                            accessibilityLabel={`Busy: ${event.title}, ${formatRange(event.start, event.end)}`}
+                            style={[styles.event, { top: y(event.start), height: Math.max(20, y(event.end) - y(event.start)) }]}
+                          >
+                            <Text numberOfLines={1} style={styles.eventText}>
+                              {event.title}
+                            </Text>
+                          </View>
+                        ))}
 
-                        {day.times.length === 0 && (
-                          <Text style={[styles.noTimes, { top: y(day.sessions[0].start) + 6 }]}>No free time</Text>
-                        )}
-                      </View>
+                      {/* Free times to tap. */}
+                      {day.times.map((time) => {
+                        const selected = chosen === time.start.getTime();
+
+                        return (
+                          <Pressable
+                            key={time.start.getTime()}
+                            accessibilityRole="radio"
+                            accessibilityLabel={`${format(time.start, 'EEEE, MMMM d')}, ${formatRange(time.start, time.end)}`}
+                            accessibilityState={{ selected }}
+                            onPress={() => onChoose(time)}
+                            style={({ pressed }) => [
+                              styles.time,
+                              { top: y(time.start) + 3, borderColor: accent.color },
+                              selected && { backgroundColor: accent.color },
+                              pressed && styles.pressed,
+                            ]}
+                          >
+                            {selected && <CheckIcon />}
+                            <Text style={[styles.timeText, selected && styles.timeTextChosen]}>
+                              {format(time.start, 'h:mm a')}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+
+                      {day.times.length === 0 && (
+                        <Text style={[styles.noTimes, { top: y(day.sessions[0].start) + 8 }]}>No free time</Text>
+                      )}
                     </View>
-                  );
-                })}
-              </View>
-            );
-          })}
+                  </View>
+                );
+              })}
+            </View>
+          );
+        })}
       </ScrollView>
 
       <Text style={styles.pageCount}>

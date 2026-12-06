@@ -14,12 +14,12 @@ import { createCalendarEventWithSync } from '../../calendar/services/calendarEve
 import { BookingRequiredModal } from '../components/BookingRequiredModal';
 import { DayPreview } from '../components/DayPreview';
 import { OfficeHoursCalendar } from '../components/OfficeHoursCalendar';
+import { OfficeHoursWeek } from '../components/OfficeHoursWeek';
 import { HelpToolLayout } from '../components/HelpToolLayout';
 import { SelectField } from '../components/SelectField';
 import {
   buildAppointmentEmail,
   formatDayHeading,
-  formatOfficeHoursList,
   formatRange,
   formatSuggestion,
   getBookingMode,
@@ -134,7 +134,8 @@ export function OfficeHoursScreen() {
 
   const course = courses.find((option) => option.id === courseId) ?? null;
   const label = course ? courseLabel(course) : '';
-  const courseColor = getCourseColor(course?.color).color;
+  const accent = getCourseColor(course?.color);
+  const courseColor = accent.color;
   const mode = useMemo(() => getBookingMode(info), [info]);
   const busy = useMemo(() => getBusyTimes(events), [events]);
   const thisWeek = useMemo(() => suggestTimes(mode, busy, now), [mode, busy, now]);
@@ -234,40 +235,6 @@ export function OfficeHoursScreen() {
     Linking.openURL(`mailto:${info.professorEmail}?${query}`).catch(() => {});
   }
 
-  /** The office hours from the syllabus, with any Zoom or booking links (#75). */
-  const renderHours = () => {
-    const links = [...new Set(info?.slots.map((slot) => slot.bookingLink).filter(Boolean))] as string[];
-    const rooms = [...new Set(info?.slots.map((slot) => slot.location).filter(Boolean))] as string[];
-
-    return (
-      <View style={styles.infoCard}>
-        <View style={styles.infoTitleRow}>
-          <View style={[styles.courseDot, { backgroundColor: courseColor }]} />
-          <Text style={styles.infoTitle}>
-            {info?.professorName ? `${info.professorName}’s office hours` : 'Office hours'}
-          </Text>
-        </View>
-        {formatOfficeHoursList(info?.slots ?? []).map((line) => (
-          <Text key={line} style={styles.infoText}>
-            {line}
-          </Text>
-        ))}
-        {rooms.map((room) => (
-          <Text key={room} style={styles.infoText}>
-            Where: {room}
-          </Text>
-        ))}
-        {links.map((link) => (
-          <Pressable key={link} accessibilityRole="link" onPress={() => openLink(link)}>
-            <Text style={styles.link} numberOfLines={1}>
-              {link}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-    );
-  };
-
   const renderTimes = (title: string) => (
     <>
       <Text accessibilityRole="header" style={styles.sectionTitle}>
@@ -364,7 +331,7 @@ export function OfficeHoursScreen() {
 
       {status === 'ready' && mode.kind === 'link' && (
         <View style={styles.section}>
-          {renderHours()}
+          <OfficeHoursWeek slots={info?.slots ?? []} professorName={info?.professorName ?? null} accent={accent} />
           <Text style={styles.note}>
             Your professor books office hours on their own scheduling page. Book a time there, then add it to
             your calendar.
@@ -381,7 +348,7 @@ export function OfficeHoursScreen() {
 
       {status === 'ready' && mode.kind === 'times' && (
         <View style={styles.section}>
-          {renderHours()}
+          <OfficeHoursWeek slots={info?.slots ?? []} professorName={info?.professorName ?? null} accent={accent} />
           <Text accessibilityRole="header" style={styles.sectionTitle}>
             Pick a time
           </Text>
@@ -393,6 +360,7 @@ export function OfficeHoursScreen() {
               chosen={chosen}
               onChoose={(time) => chooseTime(time.start)}
               now={now}
+              accent={accent}
             />
           )}
           <Pressable

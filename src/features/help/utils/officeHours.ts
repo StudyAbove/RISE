@@ -63,37 +63,49 @@ export function formatSlot(slot: OfficeHoursSlot): string {
   return `${DAY_NAMES[slot.dayOfWeek!]} ${formatRange(atTime(today, slot.start!), atTime(today, slot.end!))}`;
 }
 
-// Monday first, Sunday last, like the rest of the app.
-const weekOrder = (dayOfWeek: number) => (dayOfWeek + 6) % 7;
+/** "13:30" → "1:30", "09:00" → "9", for the compact week strip. */
+function shortTime(time: string) {
+  const [hours, minutes] = time.split(':').map(Number);
+  const hour12 = hours % 12 || 12;
+  return minutes ? `${hour12}:${String(minutes).padStart(2, '0')}` : String(hour12);
+}
+
+/** A session in a few characters, e.g. "9–9:30a" or "11–12:30p". */
+export function formatCompactRange(start: string, end: string): string {
+  const endHour = Number(end.split(':')[0]);
+  return `${shortTime(start)}–${shortTime(end)}${endHour < 12 ? 'a' : 'p'}`;
+}
 
 /**
- * The syllabus's office hours for the card, one line a day from Monday to
- * Sunday, earliest first: "Tue 9:00 – 9:30 AM · 1:00 – 2:00 PM". Entries
- * with no set time come last as "By appointment".
+ * The syllabus's office hours by weekday, Monday first, for the week strip:
+ * Monday to Friday always, and the weekend only when it has hours (#74).
  */
-export function formatOfficeHoursList(slots: OfficeHoursSlot[]): string[] {
-  const timed = slots
-    .filter(hasTimes)
-    .sort((a, b) => weekOrder(a.dayOfWeek!) - weekOrder(b.dayOfWeek!) || a.start!.localeCompare(b.start!));
+export function getOfficeHoursWeek(slots: OfficeHoursSlot[]): { dayOfWeek: number; name: string; sessions: string[] }[] {
+  const timed = slots.filter(hasTimes);
+  const days = [1, 2, 3, 4, 5, 6, 0].filter(
+    (dayOfWeek) => dayOfWeek >= 1 && dayOfWeek <= 5 || timed.some((slot) => slot.dayOfWeek === dayOfWeek),
+  );
 
-  const lines: { dayOfWeek: number; times: string[] }[] = [];
-  const today = new Date();
+  return days.map((dayOfWeek) => ({
+    dayOfWeek,
+    name: DAY_NAMES[dayOfWeek],
+    sessions: [
+      ...new Set(
+        timed
+          .filter((slot) => slot.dayOfWeek === dayOfWeek)
+          .sort((a, b) => a.start!.localeCompare(b.start!))
+          .map((slot) => formatCompactRange(slot.start!, slot.end!)),
+      ),
+    ],
+  }));
+}
 
-  for (const slot of timed) {
-    const time = formatRange(atTime(today, slot.start!), atTime(today, slot.end!));
-    const last = lines[lines.length - 1];
-
-    if (last?.dayOfWeek === slot.dayOfWeek) {
-      if (!last.times.includes(time)) last.times.push(time);
-    } else {
-      lines.push({ dayOfWeek: slot.dayOfWeek!, times: [time] });
-    }
-  }
-
-  return [
-    ...lines.map(({ dayOfWeek, times }) => `${DAY_NAMES[dayOfWeek]} ${times.join(' · ')}`),
-    ...(slots.some((slot) => !hasTimes(slot)) ? ['By appointment'] : []),
-  ];
+/** What a syllabus link is for, as a button label. */
+export function getLinkLabel(link: string): string {
+  if (/zoom\.(us|com)/i.test(link)) return 'Join on Zoom';
+  if (/teams\.microsoft|meet\.google/i.test(link)) return 'Join the meeting';
+  if (/appointments|calendly|booking|schedul/i.test(link)) return 'Open booking page';
+  return 'Open link';
 }
 
 /** "1:00 – 1:30 PM", or "11:30 AM – 12:00 PM" across noon. */
