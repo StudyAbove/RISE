@@ -108,14 +108,6 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.mistGreen,
     opacity: 0.45,
   },
-  // Office hours: the class's tint, with a stripe of its color down the side.
-  session: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    borderRadius: 10,
-    borderLeftWidth: 4,
-  },
   // The student's own events, in gray.
   event: {
     position: 'absolute',

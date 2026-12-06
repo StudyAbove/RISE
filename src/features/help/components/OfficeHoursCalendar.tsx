@@ -182,22 +182,6 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now, accent }: Pr
                         </View>
                       ))}
 
-                      {/* Office hours, tinted in the class's color. */}
-                      {day.sessions.map((session) => (
-                        <View
-                          key={session.start.getTime()}
-                          style={[
-                            styles.session,
-                            {
-                              top: y(session.start),
-                              height: y(session.end) - y(session.start),
-                              backgroundColor: accent.tint,
-                              borderLeftColor: accent.color,
-                            },
-                          ]}
-                        />
-                      ))}
-
                       {/* The student's own events around it. */}
                       {day.events
                         .filter((event) => event.end.getTime() > top && event.start.getTime() < bottom)
