@@ -1,9 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, Text, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { differenceInHours, format } from 'date-fns';
 
-import { fetchCanvasCourses, type CanvasCourse } from '../../../repositories/canvasRepository';
+import {
+  fetchCanvasConnection,
+  fetchCanvasCourses,
+  type CanvasCourse,
+} from '../../../repositories/canvasRepository';
+import {
+  fetchCanvasMessage,
+  queueCanvasMessage,
+  type CanvasMessage,
+} from '../../../repositories/canvasMessagesRepository';
 import {
   ExtensionEmailError,
   fetchOpenAssignmentsForCourse,
@@ -16,6 +25,7 @@ import { getCourseColor } from '../../../theme/courseColors';
 import { getCourseTitle } from '../../canvas/utils/courseNames';
 import { HelpToolLayout } from '../components/HelpToolLayout';
 import { SelectField } from '../components/SelectField';
+import { SendInCanvasModal } from '../components/SendInCanvasModal';
 import { fieldStyles } from '../components/SelectField.styles';
 import {
   formatEmailForCopy,
@@ -28,6 +38,25 @@ const TYPE_MY_OWN = 'type-my-own';
 
 // How long "Copied!" shows on the button.
 const COPIED_MS = 2000;
+
+// How often to check on an email waiting to be sent in Canvas.
+const SEND_CHECK_MS = 5000;
+
+const CANVAS_LOGO = require('../../../../assets/icons/canvas/canvas-logo.png');
+
+/** What "Send in Canvas" is doing, in words. */
+function sendStatusText(sent: CanvasMessage) {
+  switch (sent.status) {
+    case 'waiting':
+      return 'Waiting for the Rise extension to send it. It checks every 2 minutes while Chrome is open.';
+    case 'sending':
+      return 'Sending in Canvas…';
+    case 'sent':
+      return 'Sent to your professor in Canvas.';
+    case 'failed':
+      return `Couldn’t send it in Canvas: ${sent.error ?? 'please try again.'}`;
+  }
+}
 
 type OpenList = 'class' | 'assignment' | null;
 type LoadStatus = 'loading' | 'ready' | 'error';
@@ -65,6 +94,11 @@ export function ExtensionEmailScreen() {
   const [generating, setGenerating] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  // "Send in Canvas": only with the Rise extension connected, since it sends.
+  const [canvasConnected, setCanvasConnected] = useState(false);
+  const [confirmSend, setConfirmSend] = useState(false);
+  const [sent, setSent] = useState<CanvasMessage | null>(null);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // The student's synced classes, for the Class dropdown.
@@ -104,6 +138,36 @@ export function ExtensionEmailScreen() {
       active = false;
     };
   }, [courseId]);
+
+  // Whether the extension has synced, so it can send in Canvas.
+  useEffect(() => {
+    let active = true;
+
+    fetchCanvasConnection()
+      .then((connection) => {
+        if (active) setCanvasConnected(connection?.lastSyncedAt != null);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Follow a queued email until the extension reports it sent or failed.
+  useEffect(() => {
+    if (!sent || sent.status === 'sent' || sent.status === 'failed') return;
+
+    const timer = setInterval(() => {
+      fetchCanvasMessage(sent.id)
+        .then((latest) => {
+          if (latest && latest.status !== sent.status) setSent(latest);
+        })
+        .catch(() => {});
+    }, SEND_CHECK_MS);
+
+    return () => clearInterval(timer);
+  }, [sent]);
 
   useEffect(() => () => {
     if (copiedTimer.current) clearTimeout(copiedTimer.current);
@@ -169,6 +233,7 @@ export function ExtensionEmailScreen() {
     setGenerating(true);
     setMessage(null);
     setOpenList(null);
+    setSent(null);
 
     try {
       setEmail(
@@ -190,6 +255,26 @@ export function ExtensionEmailScreen() {
       );
     } finally {
       setGenerating(false);
+    }
+  }
+
+  async function sendInCanvas() {
+    setConfirmSend(false);
+    if (!email || !course) return;
+
+    setMessage(null);
+
+    try {
+      setSent(
+        await queueCanvasMessage({
+          courseId: course.id,
+          assignmentId: savedAssignment?.id ?? null,
+          subject: email.subject,
+          body: email.body,
+        }),
+      );
+    } catch {
+      setMessage('Couldn’t send it in Canvas. Please try again.');
     }
   }
 
@@ -337,6 +422,45 @@ export function ExtensionEmailScreen() {
 
       {email && (
         <>
+          {sent && (
+            <Text
+              accessibilityRole="alert"
+              style={[styles.sendStatus, sent.status === 'failed' && styles.sendStatusFailed]}
+            >
+              {sendStatusText(sent)}
+            </Text>
+          )}
+
+          {/* Sends from the student's Canvas account through the Rise extension. */}
+          {(!sent || sent.status === 'failed') && (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityHint="Asks before sending this email to your professor as a Canvas message"
+                accessibilityState={{ disabled: !canvasConnected }}
+                disabled={!canvasConnected}
+                onPress={() => setConfirmSend(true)}
+                style={({ pressed }) => [
+                  styles.canvasButton,
+                  !canvasConnected && styles.disabled,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <View style={styles.canvasLogoCircle}>
+                  <Image source={CANVAS_LOGO} style={styles.canvasLogo} accessibilityIgnoresInvertColors />
+                </View>
+                <Text style={styles.canvasButtonText}>
+                  {sent?.status === 'failed' ? 'Try sending in Canvas again' : 'Send in Canvas'}
+                </Text>
+              </Pressable>
+              {!canvasConnected && (
+                <Text style={styles.fieldNote}>
+                  Connect the Rise Chrome extension in Settings → Canvas to send from here.
+                </Text>
+              )}
+            </>
+          )}
+
           <Pressable
             accessibilityRole="button"
             onPress={() => void copyEmail()}
@@ -355,6 +479,12 @@ export function ExtensionEmailScreen() {
           </Pressable>
         </>
       )}
+      <SendInCanvasModal
+        visible={confirmSend}
+        classLabel={course ? courseLabel(course) : 'class'}
+        onCancel={() => setConfirmSend(false)}
+        onSend={() => void sendInCanvas()}
+      />
     </HelpToolLayout>
   );
 }

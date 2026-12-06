@@ -23,6 +23,7 @@ jest.mock('../../assignments/components/AssignmentMicrotasks', () => ({
 
 jest.mock('../../../repositories/canvasRepository', () => ({
   fetchCanvasCourses: jest.fn(async () => []),
+  fetchCanvasConnection: jest.fn(async () => null),
 }));
 
 jest.mock('../../../repositories/extensionEmailRepository', () => ({

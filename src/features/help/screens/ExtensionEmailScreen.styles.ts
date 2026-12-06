@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native';
 
-import { colors } from '../../../theme/colors';
+import { canvasColors, colors, statusColors } from '../../../theme/colors';
 import { fonts } from '../../../theme/typography';
 
 // Spacing follows the Figma "Help - Email" screen. Text is larger than the
@@ -97,6 +97,44 @@ export const styles = StyleSheet.create({
     fontFamily: fonts.heading.bold,
     fontSize: 15,
     color: colors.deepOlive,
+  },
+  // "Send in Canvas", in Canvas's color with its logo.
+  canvasButton: {
+    height: 50,
+    marginTop: 18,
+    borderRadius: 14,
+    backgroundColor: canvasColors.brandOrange,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  canvasLogoCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.softWhite,
+  },
+  canvasLogo: {
+    width: 18,
+    height: 18,
+  },
+  canvasButtonText: {
+    fontFamily: fonts.heading.bold,
+    fontSize: 15,
+    color: colors.softWhite,
+  },
+  sendStatus: {
+    marginTop: 14,
+    fontFamily: fonts.body.medium,
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.eucalyptus,
+  },
+  sendStatusFailed: {
+    color: statusColors.urgentRed,
   },
   secondaryButton: {
     minHeight: 44,

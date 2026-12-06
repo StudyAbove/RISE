@@ -7,6 +7,8 @@
 // multipart + x-rise-extension-action: extractSyllabusDocument → { syllabusInfo }
 // POST { action: 'assignmentsNeedingFiles', assignments } → { assignments } still to read (#200)
 // multipart + x-rise-extension-action: readAssignmentFiles → { read } (#200)
+// POST { action: 'claimCanvasMessages' }            → { messages } approved in the app, to send in Canvas
+// POST { action: 'canvasMessageResult', id, sent, error? } → { saved }
 // Prototype actions require the paired extension token and save isolated test runs.
 //   (canvas data includes studentName, saved for the greeting if unset)
 // POST { action: 'aiStatus' }                       → { aiDisabled }
@@ -22,6 +24,7 @@ import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supa
 import { unzipSync } from 'npm:fflate@0.8.2';
 import { z } from 'npm:zod@4.6.7';
 
+import { parseCanvasMessageResult, RECLAIM_AFTER_MS } from './canvasMessages.ts';
 import {
   ATTACHMENT_SYSTEM_PROMPT,
   getFileKind,
@@ -1354,6 +1357,74 @@ async function readAssignmentFiles(supabase: SupabaseClient, userId: string, for
   return jsonResponse({ read: read.ids });
 }
 
+/**
+ * Messages the student approved with "Send in Canvas" (Ask for an extension)
+ * that the extension should send now. Each is marked as taken first, so two
+ * syncs can't send the same message; one taken but never reported on is
+ * offered again after RECLAIM_AFTER_MS.
+ */
+async function claimCanvasMessages(supabase: SupabaseClient, userId: string) {
+  const now = new Date();
+  const stale = new Date(now.getTime() - RECLAIM_AFTER_MS).toISOString();
+
+  const { data, error } = await supabase
+    .from('canvas_message_requests')
+    .update({ status: 'sending', claimed_at: now.toISOString() })
+    .eq('user_id', userId)
+    .or(`status.eq.waiting,and(status.eq.sending,claimed_at.lt."${stale}")`)
+    .select('id, subject, body, courses(canvas_course_id, syllabi(professor_name))');
+
+  if (error) throw error;
+
+  type Row = {
+    id: string;
+    subject: string;
+    body: string;
+    courses: {
+      canvas_course_id: string | null;
+      syllabi: { professor_name: string | null } | { professor_name: string | null }[] | null;
+    } | null;
+  };
+
+  return jsonResponse({
+    messages: ((data ?? []) as unknown as Row[])
+      .filter((row) => row.courses?.canvas_course_id)
+      .map((row) => {
+        const syllabus = Array.isArray(row.courses!.syllabi) ? row.courses!.syllabi[0] : row.courses!.syllabi;
+
+        return {
+          id: row.id,
+          canvasCourseId: row.courses!.canvas_course_id,
+          // Picks the right teacher when a class has more than one.
+          professorName: syllabus?.professor_name ?? null,
+          subject: row.subject,
+          body: row.body,
+        };
+      }),
+  });
+}
+
+/** The extension reports whether a taken message was sent in Canvas. */
+async function saveCanvasMessageResult(supabase: SupabaseClient, userId: string, body: unknown) {
+  const result = parseCanvasMessageResult(body);
+
+  const { data, error } = await supabase
+    .from('canvas_message_requests')
+    .update(
+      result.sent
+        ? { status: 'sent', sent_at: new Date().toISOString(), error: null }
+        : { status: 'failed', error: result.error },
+    )
+    .eq('id', result.id)
+    .eq('user_id', userId)
+    .eq('status', 'sending')
+    .select('id');
+
+  if (error) throw error;
+
+  return jsonResponse({ saved: (data ?? []).length > 0 });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -1460,6 +1531,14 @@ Deno.serve(async (req) => {
 
     if (body?.action === 'sync') {
       return await syncCanvas(supabase, tokenUser.userId, body);
+    }
+
+    if (body?.action === 'claimCanvasMessages') {
+      return await claimCanvasMessages(supabase, tokenUser.userId);
+    }
+
+    if (body?.action === 'canvasMessageResult') {
+      return await saveCanvasMessageResult(supabase, tokenUser.userId, body);
     }
 
     if (body?.action === 'assignmentsNeedingFiles') {
