@@ -432,13 +432,13 @@ export function ExtensionEmailScreen() {
             </Text>
           )}
 
-          {/* Send in Canvas and Copy side by side; Copy fills the row once it's sent. */}
+          {/* Send in Canvas above Copy; only Copy is left once it's sent. */}
           <View style={styles.actionRow}>
             {(!sent || sent.status === 'failed') && (
               // Sends from the student's Canvas account through the Rise extension.
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={sent?.status === 'failed' ? 'Send again in Canvas' : 'Send in Canvas'}
+                accessibilityLabel={sent?.status === 'failed' ? 'Try sending in Canvas again' : 'Send in Canvas'}
                 accessibilityHint="Asks before sending this email to your professor as a Canvas message"
                 accessibilityState={{ disabled: !canvasConnected }}
                 disabled={!canvasConnected}
@@ -454,7 +454,7 @@ export function ExtensionEmailScreen() {
                   <Image source={CANVAS_LOGO} style={styles.canvasLogo} accessibilityIgnoresInvertColors />
                 </View>
                 <Text numberOfLines={1} style={styles.canvasButtonText}>
-                  {sent?.status === 'failed' ? 'Send again' : 'Send in Canvas'}
+                  {sent?.status === 'failed' ? 'Try sending in Canvas again' : 'Send in Canvas'}
                 </Text>
               </Pressable>
             )}

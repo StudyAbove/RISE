@@ -98,14 +98,12 @@ export const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.deepOlive,
   },
-  // "Send in Canvas" and "Copy email" side by side.
+  // "Send in Canvas" above "Copy email", close together.
   actionRow: {
-    flexDirection: 'row',
-    gap: 10,
+    gap: 8,
     marginTop: 14,
   },
   actionButton: {
-    flex: 1,
     height: 50,
     borderRadius: 14,
     flexDirection: 'row',
@@ -124,7 +122,7 @@ export const styles = StyleSheet.create({
   // Same size as "Send in Canvas", so the two match.
   actionText: {
     flexShrink: 1,
-    fontSize: 14,
+    fontSize: 15,
   },
   canvasLogoCircle: {
     width: 24,
@@ -141,7 +139,7 @@ export const styles = StyleSheet.create({
   canvasButtonText: {
     flexShrink: 1,
     fontFamily: fonts.heading.bold,
-    fontSize: 14,
+    fontSize: 15,
     color: colors.softWhite,
   },
   sendStatus: {
