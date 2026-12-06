@@ -13,6 +13,7 @@ import { getCourseTitle } from '../../canvas/utils/courseNames';
 import { createCalendarEventWithSync } from '../../calendar/services/calendarEventSyncService';
 import { BookingRequiredModal } from '../components/BookingRequiredModal';
 import { DayPreview } from '../components/DayPreview';
+import { OfficeHoursCalendar } from '../components/OfficeHoursCalendar';
 import { HelpToolLayout } from '../components/HelpToolLayout';
 import { SelectField } from '../components/SelectField';
 import {
@@ -24,8 +25,10 @@ import {
   getBookingMode,
   getBusyTimes,
   getEventNotes,
+  buildOfficeHoursDays,
   getMeetingPlace,
   groupByDay,
+  pageOfficeHoursDays,
   suggestTimes,
 } from '../utils/officeHours';
 import { styles } from './OfficeHoursScreen.styles';
@@ -143,7 +146,14 @@ export function OfficeHoursScreen() {
     [showNextWeek, thisWeek, nextWeek],
   );
   const days = useMemo(() => groupByDay(suggestions), [suggestions]);
-  const chosenTime = suggestions.find((time) => time.start.getTime() === chosen) ?? null;
+  // Set office hours are picked from a small calendar of the next 3 weeks.
+  const calendarPages = useMemo(
+    () => (mode.kind === 'times' ? pageOfficeHoursDays(buildOfficeHoursDays(mode.slots, events, now)) : []),
+    [mode, events, now],
+  );
+  const pickable =
+    mode.kind === 'times' ? calendarPages.flatMap((page) => page.days.flatMap((day) => day.times)) : suggestions;
+  const chosenTime = pickable.find((time) => time.start.getTime() === chosen) ?? null;
 
   // Each class with its color and full name, like its assignment cards.
   const classOptions = useMemo(
@@ -372,7 +382,19 @@ export function OfficeHoursScreen() {
       {status === 'ready' && mode.kind === 'times' && (
         <View style={styles.section}>
           {renderHours()}
-          {renderTimes('Available times')}
+          <Text accessibilityRole="header" style={styles.sectionTitle}>
+            Pick a time
+          </Text>
+          {calendarPages.length === 0 ? (
+            <Text style={styles.note}>No office hours in the next three weeks.</Text>
+          ) : (
+            <OfficeHoursCalendar
+              pages={calendarPages}
+              chosen={chosen}
+              onChoose={(time) => chooseTime(time.start)}
+              now={now}
+            />
+          )}
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ disabled: !chosenTime || saving }}

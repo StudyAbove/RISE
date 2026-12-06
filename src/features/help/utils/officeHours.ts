@@ -168,6 +168,121 @@ export function suggestTimes(
   return suggestions;
 }
 
+/** How many weeks the office hours calendar scrolls through. */
+const CALENDAR_WEEKS = 3;
+
+/** Hours shown before and after a page's office hours. */
+const CALENDAR_PADDING_HOURS = 1;
+
+export type CalendarEventBlock = { id: string; title: string; start: Date; end: Date };
+
+/** One office hours day in the calendar picker (#74). */
+export type OfficeHoursDay = {
+  day: Date;
+  /** The office hours sessions that day. */
+  sessions: { start: Date; end: Date }[];
+  /** Free times to pick, on the hour and half hour. */
+  times: Suggestion[];
+  /** The student's own timed events, to show around the sessions. */
+  events: CalendarEventBlock[];
+};
+
+/** One swipe of the calendar: an office hours day, or two in a row. */
+export type OfficeHoursPage = {
+  days: OfficeHoursDay[];
+  /** The hours shown, from the first session less an hour to the last plus one. */
+  startHour: number;
+  endHour: number;
+};
+
+/**
+ * Every office hours day in the next three weeks, with its free times and
+ * the student's events around it, for the calendar picker (#74).
+ */
+export function buildOfficeHoursDays(
+  slots: OfficeHoursSlot[],
+  events: CalendarEvent[],
+  now: Date,
+): OfficeHoursDay[] {
+  const busy = getBusyTimes(events);
+  const days: OfficeHoursDay[] = [];
+
+  for (let offset = 0; offset < CALENDAR_WEEKS * WEEK_DAYS; offset++) {
+    const day = addDays(startOfDay(now), offset);
+    const todays = slots.filter((slot) => hasTimes(slot) && slot.dayOfWeek === day.getDay());
+    if (todays.length === 0) continue;
+
+    const sessions = todays
+      .map((slot) => ({ start: atTime(day, slot.start!), end: atTime(day, slot.end!) }))
+      .sort((a, b) => a.start.getTime() - b.start.getTime());
+
+    // The same rules as the list of suggestions: free, on the hour and half
+    // hour, with an hour's notice.
+    const times = suggestTimesOnDay(sessions, busy, now);
+
+    days.push({
+      day,
+      sessions,
+      times,
+      events: events
+        .filter((event) => event.eventType !== 'assignment' && !event.assignmentId)
+        .map((event) => ({ id: event.id, title: event.title, start: new Date(event.startAt), end: new Date(event.endAt) }))
+        .filter(({ start, end }) => {
+          const hours = (end.getTime() - start.getTime()) / 3_600_000;
+          return hours > 0 && hours < 20 && start < addDays(day, 1) && end > day;
+        }),
+    });
+  }
+
+  return days;
+}
+
+/** Free times inside one day's sessions. */
+function suggestTimesOnDay(
+  sessions: { start: Date; end: Date }[],
+  busy: { start: Date; end: Date }[],
+  now: Date,
+): Suggestion[] {
+  const earliest = addMinutes(now, MIN_NOTICE_MINUTES);
+  const times: Suggestion[] = [];
+
+  for (const session of sessions) {
+    for (let start = session.start; addMinutes(start, MEETING_MINUTES) <= session.end; start = addMinutes(start, STEP_MINUTES)) {
+      const end = addMinutes(start, MEETING_MINUTES);
+      const free = !busy.some((block) => block.start < end && block.end > start);
+      if (start >= earliest && free) times.push({ start, end });
+    }
+  }
+
+  return times;
+}
+
+/**
+ * Pages to swipe through: two office hours days in a row share a page, like
+ * the calendar's 2-day view; any other day gets a page of its own.
+ */
+export function pageOfficeHoursDays(days: OfficeHoursDay[]): OfficeHoursPage[] {
+  const pages: OfficeHoursPage[] = [];
+
+  for (let index = 0; index < days.length; index++) {
+    const next = days[index + 1];
+    const inARow = next && isSameDay(addDays(days[index].day, 1), next.day);
+    const pageDays = inARow ? [days[index], next] : [days[index]];
+    if (inARow) index++;
+
+    const sessions = pageDays.flatMap((day) => day.sessions);
+    const hourOf = (date: Date) => date.getHours() + date.getMinutes() / 60;
+
+    pages.push({
+      days: pageDays,
+      startHour: Math.max(0, Math.floor(Math.min(...sessions.map((s) => hourOf(s.start)))) - CALENDAR_PADDING_HOURS),
+      endHour: Math.min(24, Math.ceil(Math.max(...sessions.map((s) => hourOf(s.end)))) + CALENDAR_PADDING_HOURS),
+    });
+  }
+
+  return pages;
+}
+
 /** Suggestions grouped by day, in order, for the day headings and their chips. */
 export function groupByDay(suggestions: Suggestion[]): { day: Date; times: Suggestion[] }[] {
   const groups: { day: Date; times: Suggestion[] }[] = [];

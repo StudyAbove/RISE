@@ -2,6 +2,8 @@ import type { CalendarEvent } from '../../../../models/CalendarEvent';
 import type { OfficeHoursInfo, OfficeHoursSlot } from '../../../../repositories/officeHoursRepository';
 import {
   buildAppointmentEmail,
+  buildOfficeHoursDays,
+  pageOfficeHoursDays,
   formatSlot,
   formatDayHeading,
   formatOfficeHoursList,
@@ -191,5 +193,43 @@ describe('office hours text (#74)', () => {
     expect(email.body).toMatch(/^Dear Professor Smith,/);
     expect(email.body).toContain('Wednesday, December 2 at 10:00 AM');
     expect(buildAppointmentEmail('CECS 323', null, { start: new Date(), end: new Date() }).body).toMatch(/^Dear Professor,/);
+  });
+});
+
+describe('office hours calendar (#74)', () => {
+  it('pairs office hours days in a row onto one page, and others on their own', () => {
+    // Mon and Tue are in a row; Thu is on its own. Three weeks of each.
+    const days = buildOfficeHoursDays(
+      [
+        slot({ dayOfWeek: 1, start: '09:00', end: '09:30' }),
+        slot({ dayOfWeek: 2, start: '13:00', end: '14:00' }),
+        slot({ dayOfWeek: 4, start: '13:00', end: '14:00' }),
+      ],
+      [],
+      now,
+    );
+    const pages = pageOfficeHoursDays(days);
+
+    expect(pages.map((page) => page.days.map(({ day }) => day.getDate()))).toEqual([
+      [30, 1],
+      [3],
+      [7, 8],
+      [10],
+      [14, 15],
+      [17],
+    ]);
+    // Only the hours around the sessions: 9:00 to 2:00, plus an hour each side.
+    expect(pages[0]).toMatchObject({ startHour: 8, endHour: 15 });
+  });
+
+  it('offers the free times inside each session, around the student’s events', () => {
+    const [tuesday] = buildOfficeHoursDays(
+      [slot()],
+      [event(new Date(2026, 11, 1, 12, 30), new Date(2026, 11, 1, 13, 15), { title: 'CECS 448' })],
+      now,
+    );
+
+    expect(tuesday.times.map(({ start }) => start.getHours() * 60 + start.getMinutes())).toEqual([13 * 60 + 30]);
+    expect(tuesday.events.map(({ title }) => title)).toEqual(['CECS 448']);
   });
 });

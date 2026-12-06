@@ -102,9 +102,10 @@ describe('OfficeHoursScreen (#74)', () => {
     await render(<OfficeHoursScreen />);
     await chooseClass();
 
-    // Each day's free times sit together under its heading.
+    // The calendar opens on the first office hours day with a free time,
+    // showing the class that takes up the start of it.
     expect(await screen.findByText('Tomorrow, Dec 1')).toBeTruthy();
-    expect(screen.getByText('1:30 PM')).toBeTruthy();
+    expect(screen.getByLabelText('Busy: CECS 448, 12:30 – 1:15 PM')).toBeTruthy();
 
     // The syllabus hours, with the Zoom link tappable.
     expect(await screen.findByText('Neal Terrell’s office hours')).toBeTruthy();
@@ -113,8 +114,9 @@ describe('OfficeHoursScreen (#74)', () => {
 
     await fireEvent.press(screen.getByRole('radio', { name: 'Tuesday, December 1, 1:30 – 1:45 PM' }));
 
-    // The day preview shows it next to the class.
-    expect(screen.getByLabelText(/Tuesday, December 1\. Office hours, 1:30 – 1:45 PM\. Also that day: CECS 448\./)).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Tuesday, December 1, 1:30 – 1:45 PM' }).props.accessibilityState).toMatchObject({
+      selected: true,
+    });
 
     await fireEvent.press(screen.getByRole('button', { name: 'Add to calendar' }));
 
@@ -196,7 +198,7 @@ describe('OfficeHoursScreen (#74)', () => {
     expect(await screen.findByText(/doesn’t have this class’s syllabus yet/)).toBeTruthy();
   });
 
-  it('shows next week when this week has no free time', async () => {
+  it('shows a full office hours day, and opens on the next one with free time', async () => {
     mockFetchOfficeHours.mockResolvedValue(walkIn);
     // Busy for all of this Tuesday's office hours.
     mockGetEvents.mockResolvedValue([
@@ -213,23 +215,23 @@ describe('OfficeHoursScreen (#74)', () => {
     await render(<OfficeHoursScreen />);
     await chooseClass();
 
-    expect(await screen.findByText('No free times this week fit around your calendar. Here’s next week.')).toBeTruthy();
-    expect(screen.getByText('Tuesday, Dec 8')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'See next week' })).toBeNull();
+    expect(await screen.findByText('No free time')).toBeTruthy();
+    // Opens on next Tuesday, the first with a free time.
+    expect(screen.getByRole('header', { name: 'Tuesday, Dec 8' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Tuesday, December 8, 1:00 – 1:15 PM' })).toBeTruthy();
   });
 
-  it('adds next week when asked', async () => {
+  it('moves to the next office hours day with the arrows', async () => {
     mockFetchOfficeHours.mockResolvedValue(walkIn);
 
     await render(<OfficeHoursScreen />);
     await chooseClass();
 
-    expect(await screen.findByText('Tomorrow, Dec 1')).toBeTruthy();
-    expect(screen.queryByText('Tuesday, Dec 8')).toBeNull();
+    expect(await screen.findByRole('header', { name: 'Tuesday, Dec 1' })).toBeTruthy();
 
-    await fireEvent.press(screen.getByRole('button', { name: 'See next week' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Later office hours' }));
 
-    expect(screen.getByText('Tuesday, Dec 8')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Tuesday, Dec 8' })).toBeTruthy();
   });
 
   it('keeps the office hours when the same class is chosen again', async () => {
