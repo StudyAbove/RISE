@@ -14,8 +14,8 @@ export const PAGE_INSET = 2 * 37 + 2 * CARD_PADDING + 2 * CARD_BORDER;
 
 const GUTTER_WIDTH = 48;
 const DAY_HEADER_HEIGHT = 28;
-// Room above and below the grid, so the first and last hour labels show.
-const LABEL_ROOM = 10;
+/** Room above and below the grid, so the first and last hour labels show. */
+export const LABEL_ROOM = 10;
 
 // A small version of the calendar's Day and 2 Day views.
 export const styles = StyleSheet.create({

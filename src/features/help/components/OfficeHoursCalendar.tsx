@@ -19,7 +19,7 @@ import {
   type OfficeHoursPage,
   type Suggestion,
 } from '../utils/officeHours';
-import { HOUR_HEIGHT, PAGE_INSET, styles } from './OfficeHoursCalendar.styles';
+import { HOUR_HEIGHT, LABEL_ROOM, PAGE_INSET, styles } from './OfficeHoursCalendar.styles';
 
 type Props = {
   pages: OfficeHoursPage[];
@@ -73,13 +73,20 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now, accent }: Pr
     scrollRef.current?.scrollTo({ x: next * width, animated: true });
   };
 
-  const onScrollEnd = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (width > 0) setPageIndex(Math.round(nativeEvent.contentOffset.x / width));
+  // Follows the page mostly in view while swiping, so the height and title
+  // change as soon as the next day is more than half way in.
+  const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (width <= 0) return;
+    const index = Math.min(pages.length - 1, Math.max(0, Math.round(nativeEvent.contentOffset.x / width)));
+    if (index !== pageIndex) setPageIndex(index);
   };
 
   if (pages.length === 0) return null;
 
   const page = pages[Math.min(pageIndex, pages.length - 1)];
+  // As tall as the page on screen, not the tallest page, so a short day has
+  // no empty space under it.
+  const pageHeight = (page.endHour - page.startHour) * HOUR_HEIGHT + 2 * LABEL_ROOM;
 
   return (
     <View style={styles.card}>
@@ -118,6 +125,7 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now, accent }: Pr
         ref={scrollRef}
         horizontal
         pagingEnabled
+        style={{ height: pageHeight }}
         showsHorizontalScrollIndicator={false}
         contentOffset={{ x: firstOpen * width, y: 0 }}
         onLayout={({ nativeEvent }) => {
@@ -126,7 +134,8 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now, accent }: Pr
             scrollRef.current?.scrollTo({ x: pageIndex * nativeEvent.layout.width, animated: false });
           }
         }}
-        onMomentumScrollEnd={onScrollEnd}
+        onScroll={onScroll}
+        scrollEventThrottle={32}
       >
         {pages.map((item) => {
           const hours = Array.from({ length: item.endHour - item.startHour + 1 }, (_, i) => item.startHour + i);
