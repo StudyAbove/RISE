@@ -56,6 +56,15 @@ describe('getBookingMode (#74)', () => {
       .toBe('times');
   });
 
+  it('books every time on the booking page when a class has one', () => {
+    const mode = getBookingMode(
+      info([slot({ dayOfWeek: 3 }), slot({ requiredBooking: true, bookingLink: 'https://calendar.app.google/x' })]),
+    );
+
+    expect(mode.kind).toBe('times');
+    expect(mode.kind === 'times' && mode.slots.every((s) => s.bookingLink === 'https://calendar.app.google/x')).toBe(true);
+  });
+
   it('sends the student to the professor’s booking page', () => {
     expect(getBookingMode(info([slot({ requiredBooking: true, bookingLink: 'https://calendar.google.com/x' })])))
       .toEqual({ kind: 'link', link: 'https://calendar.google.com/x' });

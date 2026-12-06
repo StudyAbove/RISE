@@ -171,6 +171,10 @@ export function OfficeHoursScreen() {
   const pickable =
     mode.kind === 'times' ? calendarPages.flatMap((page) => page.days.flatMap((day) => day.times)) : suggestions;
   const chosenTime = pickable.find((time) => time.start.getTime() === chosen) ?? null;
+  // Set when this class books office hours on the professor's page.
+  // A Zoom link for walk-in hours is where to meet, not a booking page.
+  const bookingPage =
+    mode.kind === 'times' ? mode.slots.find((slot) => slot.requiredBooking && slot.bookingLink)?.bookingLink ?? null : null;
 
   // Each class with its color and full name, like its assignment cards.
   const classOptions = useMemo(
@@ -206,7 +210,8 @@ export function OfficeHoursScreen() {
   };
 
   async function addToCalendar() {
-    if (!chosenTime || mode.kind !== 'times' || saving) return;
+    // A class with a booking page is booked there, never added here.
+    if (!chosenTime || mode.kind !== 'times' || saving || bookingPage) return;
 
     setSaving(true);
     setMessage(null);
@@ -389,27 +394,17 @@ export function OfficeHoursScreen() {
               <CheckIcon />
               <Text style={[styles.primaryButtonText, styles.addedText]}>Added for {addedFor(added)}</Text>
             </View>
-          ) : chosenTime?.bookingLink ? (
-            // This session needs booking on the professor's page first.
-            <>
-              <Pressable
-                accessibilityRole="link"
-                accessibilityHint="Opens your professor's scheduling page to book this time"
-                onPress={() => openLink(chosenTime.bookingLink!)}
-                style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.primaryButtonText}>Book on their scheduling page</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ disabled: saving }}
-                disabled={saving}
-                onPress={addToCalendar}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.secondaryButtonText}>{saving ? 'Adding…' : 'Booked it? Add to calendar'}</Text>
-              </Pressable>
-            </>
+          ) : bookingPage ? (
+            // This class books office hours on the professor's page, so the
+            // student books there; nothing is added to the calendar here.
+            <Pressable
+              accessibilityRole="link"
+              accessibilityHint="Opens your professor's booking page"
+              onPress={() => openLink(bookingPage)}
+              style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.primaryButtonText}>Go to booking page</Text>
+            </Pressable>
           ) : (
             <Pressable
               accessibilityRole="button"

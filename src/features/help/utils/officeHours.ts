@@ -43,16 +43,23 @@ export function getBookingMode(info: OfficeHoursInfo | null): BookingMode {
   const walkIn = slots.filter((slot) => hasTimes(slot) && !slot.requiredBooking);
   const required = slots.filter((slot) => slot.requiredBooking);
 
+  // A class with a booking page books every office hours time there, even
+  // ones the syllabus lists as walk-in (e.g. CECS 491B), so RISE never adds
+  // one to the calendar without it being booked.
+  const bookingPage = required.find((slot) => slot.bookingLink)?.bookingLink ?? null;
+
   // Set hours anyone can come to take priority over "or by appointment".
-  // Set hours that need booking on a page show alongside them, so the
-  // student books those on the page (e.g. walk-in Mon, booked Tue).
   if (walkIn.length > 0) {
-    const booked = slots.filter((slot) => hasTimes(slot) && slot.requiredBooking && slot.bookingLink);
-    return { kind: 'times', slots: [...walkIn, ...booked] };
+    const timed = slots.filter(hasTimes);
+    return {
+      kind: 'times',
+      slots: bookingPage
+        ? timed.map((slot) => ({ ...slot, requiredBooking: true, bookingLink: bookingPage }))
+        : walkIn,
+    };
   }
 
-  const link = required.find((slot) => slot.bookingLink)?.bookingLink;
-  if (link) return { kind: 'link', link };
+  if (bookingPage) return { kind: 'link', link: bookingPage };
   if (required.length > 0) return { kind: 'email' };
 
   return { kind: 'none' };
