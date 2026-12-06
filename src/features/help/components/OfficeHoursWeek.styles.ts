@@ -51,20 +51,20 @@ export const styles = StyleSheet.create({
   },
   dayLabel: {
     fontFamily: fonts.body.medium,
-    fontSize: 11,
+    fontSize: 12,
     color: colors.deepOlive,
   },
   // One session's times, e.g. "9–9:30a".
   session: {
     alignSelf: 'stretch',
-    paddingVertical: 3,
+    paddingVertical: 4,
     paddingHorizontal: 2,
     borderRadius: 8,
     alignItems: 'center',
   },
   sessionText: {
     fontFamily: fonts.body.semiBold,
-    fontSize: 11,
+    fontSize: 14,
     color: colors.deepOlive,
   },
   note: {

@@ -78,12 +78,13 @@ export function formatCompactRange(start: string, end: string): string {
 
 /**
  * The syllabus's office hours by weekday, Monday first, for the week strip:
- * Monday to Friday always, and the weekend only when it has hours (#74).
+ * Monday to Thursday always, and Friday or the weekend only when they have
+ * hours, since most professors don't hold them then (#74).
  */
 export function getOfficeHoursWeek(slots: OfficeHoursSlot[]): { dayOfWeek: number; name: string; sessions: string[] }[] {
   const timed = slots.filter(hasTimes);
   const days = [1, 2, 3, 4, 5, 6, 0].filter(
-    (dayOfWeek) => dayOfWeek >= 1 && dayOfWeek <= 5 || timed.some((slot) => slot.dayOfWeek === dayOfWeek),
+    (dayOfWeek) => (dayOfWeek >= 1 && dayOfWeek <= 4) || timed.some((slot) => slot.dayOfWeek === dayOfWeek),
   );
 
   return days.map((dayOfWeek) => ({

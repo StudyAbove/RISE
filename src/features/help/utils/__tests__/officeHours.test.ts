@@ -165,9 +165,9 @@ describe('office hours text (#74)', () => {
       ['Tue', ['9–9:30a', '1–2p']],
       ['Wed', []],
       ['Thu', []],
-      ['Fri', []],
     ]);
-    // The weekend shows only when it has office hours.
+    // Friday and the weekend show only when they have office hours.
+    expect(getOfficeHoursWeek([slot({ dayOfWeek: 5 })]).map(({ name }) => name)).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
     expect(getOfficeHoursWeek([slot({ dayOfWeek: 6 })]).map(({ name }) => name)).toContain('Sat');
   });
 
