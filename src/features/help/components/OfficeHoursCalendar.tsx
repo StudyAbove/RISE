@@ -49,9 +49,8 @@ function CheckIcon() {
 }
 
 /**
- * Book office hours as a small calendar (#74): each page is an office hours
- * day, or two in a row side by side, showing only the hours around the
- * sessions. Office hours are tinted in the class's color, the student's own
+ * Book office hours as a small calendar (#74): each page is one office hours
+ * day, showing only the hours around its sessions. Office hours are tinted in the class's color, the student's own
  * events sit in gray, and each free time is a pill to tap. Swipe or use the
  * arrows for the next office hours day, into the following weeks.
  */
@@ -245,7 +244,7 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now, accent }: Pr
       </ScrollView>
 
       <Text style={styles.pageCount}>
-        {pageIndex + 1} of {pages.length} · swipe for more
+        {pageIndex + 1} of {pages.length}
       </Text>
     </View>
   );

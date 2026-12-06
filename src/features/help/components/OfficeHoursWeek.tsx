@@ -42,6 +42,7 @@ export function OfficeHoursWeek({ slots, professorName, accent }: Props) {
     <View style={styles.card}>
       <Text style={styles.title}>Office hours{professorName ? ` with ${professorName}` : ''}</Text>
 
+      {/* Two days to a row (Mon Tue, then Wed Thu), so times fit in full. */}
       <View style={styles.week}>
         {week.map((day) => {
           const has = day.sessions.length > 0;
@@ -53,24 +54,23 @@ export function OfficeHoursWeek({ slots, professorName, accent }: Props) {
               accessibilityLabel={
                 has ? `${FULL_DAY_NAMES[day.name]}: ${day.sessions.join(', ')}` : `${FULL_DAY_NAMES[day.name]}: none`
               }
-              style={styles.day}
+              style={[styles.day, has && { backgroundColor: accent.tint }]}
             >
-              <View
-                style={[
-                  styles.dayCircle,
-                  has ? { backgroundColor: accent.color } : styles.dayCircleOff,
-                ]}
-              >
-                <Text style={[styles.dayName, !has && styles.dayNameOff]}>{day.name.slice(0, 1)}</Text>
+              <View style={styles.dayHeader}>
+                <View style={[styles.dayCircle, has ? { backgroundColor: accent.color } : styles.dayCircleOff]}>
+                  <Text style={[styles.dayLetter, !has && styles.off]}>{day.name.slice(0, 1)}</Text>
+                </View>
+                <Text style={[styles.dayName, !has && styles.off]}>{FULL_DAY_NAMES[day.name]}</Text>
               </View>
-              <Text style={[styles.dayLabel, !has && styles.dayNameOff]}>{day.name}</Text>
-              {day.sessions.map((session) => (
-                <View key={session} style={[styles.session, { backgroundColor: accent.tint }]}>
-                  <Text numberOfLines={1} adjustsFontSizeToFit style={styles.sessionText}>
+              {has ? (
+                day.sessions.map((session) => (
+                  <Text key={session} numberOfLines={1} adjustsFontSizeToFit style={styles.sessionText}>
                     {session}
                   </Text>
-                </View>
-              ))}
+                ))
+              ) : (
+                <Text style={[styles.sessionText, styles.off]}>No office hours</Text>
+              )}
             </View>
           );
         })}

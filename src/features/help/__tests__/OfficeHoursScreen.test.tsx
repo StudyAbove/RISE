@@ -109,7 +109,7 @@ describe('OfficeHoursScreen (#74)', () => {
 
     // The syllabus hours, with the Zoom link tappable.
     expect(await screen.findByText('Office hours with Neal Terrell')).toBeTruthy();
-    expect(screen.getByLabelText('Tuesday: 1–2p')).toBeTruthy();
+    expect(screen.getByLabelText('Tuesday: 1:00 – 2:00 PM')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Join on Zoom' })).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('radio', { name: 'Tuesday, December 1, 1:30 – 1:45 PM' }));

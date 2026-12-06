@@ -63,19 +63,6 @@ export function formatSlot(slot: OfficeHoursSlot): string {
   return `${DAY_NAMES[slot.dayOfWeek!]} ${formatRange(atTime(today, slot.start!), atTime(today, slot.end!))}`;
 }
 
-/** "13:30" → "1:30", "09:00" → "9", for the compact week strip. */
-function shortTime(time: string) {
-  const [hours, minutes] = time.split(':').map(Number);
-  const hour12 = hours % 12 || 12;
-  return minutes ? `${hour12}:${String(minutes).padStart(2, '0')}` : String(hour12);
-}
-
-/** A session in a few characters, e.g. "9–9:30a" or "11–12:30p". */
-export function formatCompactRange(start: string, end: string): string {
-  const endHour = Number(end.split(':')[0]);
-  return `${shortTime(start)}–${shortTime(end)}${endHour < 12 ? 'a' : 'p'}`;
-}
-
 /**
  * The syllabus's office hours by weekday, Monday first, for the week strip:
  * Monday to Thursday always, and Friday or the weekend only when they have
@@ -95,7 +82,7 @@ export function getOfficeHoursWeek(slots: OfficeHoursSlot[]): { dayOfWeek: numbe
         timed
           .filter((slot) => slot.dayOfWeek === dayOfWeek)
           .sort((a, b) => a.start!.localeCompare(b.start!))
-          .map((slot) => formatCompactRange(slot.start!, slot.end!)),
+          .map((slot) => formatRange(atTime(new Date(), slot.start!), atTime(new Date(), slot.end!))),
       ),
     ],
   }));
@@ -200,7 +187,7 @@ export type OfficeHoursDay = {
   events: CalendarEventBlock[];
 };
 
-/** One swipe of the calendar: an office hours day, or two in a row. */
+/** One swipe of the calendar: one office hours day. */
 export type OfficeHoursPage = {
   days: OfficeHoursDay[];
   /** The hours shown, from the first session less an hour to the last plus one. */
@@ -271,29 +258,17 @@ function suggestTimesOnDay(
 }
 
 /**
- * Pages to swipe through: two office hours days in a row share a page, like
- * the calendar's 2-day view; any other day gets a page of its own.
+ * Pages to swipe through, one office hours day each, showing only the hours
+ * around that day's sessions.
  */
 export function pageOfficeHoursDays(days: OfficeHoursDay[]): OfficeHoursPage[] {
-  const pages: OfficeHoursPage[] = [];
+  const hourOf = (date: Date) => date.getHours() + date.getMinutes() / 60;
 
-  for (let index = 0; index < days.length; index++) {
-    const next = days[index + 1];
-    const inARow = next && isSameDay(addDays(days[index].day, 1), next.day);
-    const pageDays = inARow ? [days[index], next] : [days[index]];
-    if (inARow) index++;
-
-    const sessions = pageDays.flatMap((day) => day.sessions);
-    const hourOf = (date: Date) => date.getHours() + date.getMinutes() / 60;
-
-    pages.push({
-      days: pageDays,
-      startHour: Math.max(0, Math.floor(Math.min(...sessions.map((s) => hourOf(s.start)))) - CALENDAR_PADDING_HOURS),
-      endHour: Math.min(24, Math.ceil(Math.max(...sessions.map((s) => hourOf(s.end)))) + CALENDAR_PADDING_HOURS),
-    });
-  }
-
-  return pages;
+  return days.map((day) => ({
+    days: [day],
+    startHour: Math.max(0, Math.floor(Math.min(...day.sessions.map((s) => hourOf(s.start)))) - CALENDAR_PADDING_HOURS),
+    endHour: Math.min(24, Math.ceil(Math.max(...day.sessions.map((s) => hourOf(s.end)))) + CALENDAR_PADDING_HOURS),
+  }));
 }
 
 /** Suggestions grouped by day, in order, for the day headings and their chips. */

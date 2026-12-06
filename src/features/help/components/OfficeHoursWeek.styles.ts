@@ -18,20 +18,31 @@ export const styles = StyleSheet.create({
     color: colors.deepOlive,
     marginBottom: 12,
   },
+  // Two days to a row.
   week: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
-    gap: 4,
+    rowGap: 8,
   },
   day: {
-    flex: 1,
-    alignItems: 'center',
+    width: '48.5%',
+    padding: 10,
     gap: 4,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: colors.mistGreen,
+  },
+  dayHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 2,
   },
   dayCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -40,28 +51,21 @@ export const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.mistGreen,
   },
+  dayLetter: {
+    fontFamily: fonts.heading.bold,
+    fontSize: 13,
+    color: colors.deepOlive,
+  },
   dayName: {
     fontFamily: fonts.heading.bold,
     fontSize: 14,
     color: colors.deepOlive,
   },
-  dayNameOff: {
+  off: {
     color: colors.mutedGrayGreen,
-    opacity: 0.6,
+    opacity: 0.7,
   },
-  dayLabel: {
-    fontFamily: fonts.body.medium,
-    fontSize: 12,
-    color: colors.deepOlive,
-  },
-  // One session's times, e.g. "9–9:30a".
-  session: {
-    alignSelf: 'stretch',
-    paddingVertical: 4,
-    paddingHorizontal: 2,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
+  // One session's times, e.g. "9:00 – 9:30 AM".
   sessionText: {
     fontFamily: fonts.body.semiBold,
     fontSize: 14,

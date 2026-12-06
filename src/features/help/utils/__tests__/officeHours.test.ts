@@ -6,7 +6,6 @@ import {
   pageOfficeHoursDays,
   formatSlot,
   formatDayHeading,
-  formatCompactRange,
   getLinkLabel,
   getOfficeHoursWeek,
   formatSuggestion,
@@ -148,10 +147,7 @@ describe('office hours text (#74)', () => {
     expect(formatSuggestion(tomorrow, now)).toBe('Tomorrow · 1:00 – 1:30 PM');
   });
 
-  it('lays the office hours out as a week, Monday first, with compact times', () => {
-    expect(formatCompactRange('09:00', '09:30')).toBe('9–9:30a');
-    expect(formatCompactRange('11:00', '12:30')).toBe('11–12:30p');
-    expect(formatCompactRange('13:00', '14:00')).toBe('1–2p');
+  it('lays the office hours out as a week, Monday first, with full times', () => {
 
     const week = getOfficeHoursWeek([
       slot({ dayOfWeek: 2, start: '13:00', end: '14:00' }),
@@ -161,8 +157,8 @@ describe('office hours text (#74)', () => {
     ]);
 
     expect(week.map(({ name, sessions }) => [name, sessions])).toEqual([
-      ['Mon', ['9–9:30a']],
-      ['Tue', ['9–9:30a', '1–2p']],
+      ['Mon', ['9:00 – 9:30 AM']],
+      ['Tue', ['9:00 – 9:30 AM', '1:00 – 2:00 PM']],
       ['Wed', []],
       ['Thu', []],
     ]);
@@ -208,29 +204,22 @@ describe('office hours text (#74)', () => {
 });
 
 describe('office hours calendar (#74)', () => {
-  it('pairs office hours days in a row onto one page, and others on their own', () => {
-    // Mon and Tue are in a row; Thu is on its own. Three weeks of each.
+  it('gives each office hours day its own page, with just the hours around it', () => {
     const days = buildOfficeHoursDays(
       [
         slot({ dayOfWeek: 1, start: '09:00', end: '09:30' }),
         slot({ dayOfWeek: 2, start: '13:00', end: '14:00' }),
-        slot({ dayOfWeek: 4, start: '13:00', end: '14:00' }),
       ],
       [],
       now,
     );
     const pages = pageOfficeHoursDays(days);
 
-    expect(pages.map((page) => page.days.map(({ day }) => day.getDate()))).toEqual([
-      [30, 1],
-      [3],
-      [7, 8],
-      [10],
-      [14, 15],
-      [17],
-    ]);
-    // Only the hours around the sessions: 9:00 to 2:00, plus an hour each side.
-    expect(pages[0]).toMatchObject({ startHour: 8, endHour: 15 });
+    // Three weeks of Mondays and Tuesdays, one per page.
+    expect(pages.map((page) => page.days.map(({ day }) => day.getDate()))).toEqual([[30], [1], [7], [8], [14], [15]]);
+    // An hour either side of the session.
+    expect(pages[0]).toMatchObject({ startHour: 8, endHour: 11 });
+    expect(pages[1]).toMatchObject({ startHour: 12, endHour: 15 });
   });
 
   it('offers the free times inside each session, around the student’s events', () => {
