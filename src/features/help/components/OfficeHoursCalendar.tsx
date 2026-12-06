@@ -252,9 +252,6 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now, accent }: Pr
         })}
       </ScrollView>
 
-      <Text style={styles.pageCount}>
-        {pageIndex + 1} of {pages.length}
-      </Text>
     </View>
   );
 }

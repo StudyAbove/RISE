@@ -162,13 +162,6 @@ export const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.mutedGrayGreen,
   },
-  pageCount: {
-    marginTop: 4,
-    textAlign: 'center',
-    fontFamily: fonts.body.regular,
-    fontSize: 12,
-    color: colors.mutedGrayGreen,
-  },
   pressed: {
     opacity: 0.7,
   },
