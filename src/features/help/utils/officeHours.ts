@@ -175,8 +175,8 @@ export function suggestTimes(
 /** How many weeks the office hours calendar scrolls through. */
 const CALENDAR_WEEKS = 3;
 
-/** Hours shown before and after a page's office hours. */
-const CALENDAR_PADDING_HOURS = 1;
+/** Time shown before and after a day's office hours, in hours: half an hour. */
+const CALENDAR_PADDING_HOURS = 0.5;
 
 export type CalendarEventBlock = { id: string; title: string; start: Date; end: Date };
 
@@ -194,7 +194,7 @@ export type OfficeHoursDay = {
 /** One swipe of the calendar: one office hours day. */
 export type OfficeHoursPage = {
   days: OfficeHoursDay[];
-  /** The hours shown, from the first session less an hour to the last plus one. */
+  /** The hours shown, e.g. 11.5 to 14 for half an hour around 12:15–1:15. */
   startHour: number;
   endHour: number;
 };
@@ -270,8 +270,9 @@ export function pageOfficeHoursDays(days: OfficeHoursDay[]): OfficeHoursPage[] {
 
   return days.map((day) => ({
     days: [day],
-    startHour: Math.max(0, Math.floor(Math.min(...day.sessions.map((s) => hourOf(s.start)))) - CALENDAR_PADDING_HOURS),
-    endHour: Math.min(24, Math.ceil(Math.max(...day.sessions.map((s) => hourOf(s.end)))) + CALENDAR_PADDING_HOURS),
+    // Half an hour either side, on the half hour, e.g. 11:30 to 2:00 for 12:15–1:15.
+    startHour: Math.max(0, Math.floor((Math.min(...day.sessions.map((s) => hourOf(s.start))) - CALENDAR_PADDING_HOURS) * 2) / 2),
+    endHour: Math.min(24, Math.ceil((Math.max(...day.sessions.map((s) => hourOf(s.end))) + CALENDAR_PADDING_HOURS) * 2) / 2),
   }));
 }
 

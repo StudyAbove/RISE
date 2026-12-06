@@ -225,9 +225,9 @@ describe('office hours calendar (#74)', () => {
 
     // Three weeks of Mondays and Tuesdays, one per page.
     expect(pages.map((page) => page.days.map(({ day }) => day.getDate()))).toEqual([[30], [1], [7], [8], [14], [15]]);
-    // An hour either side of the session.
-    expect(pages[0]).toMatchObject({ startHour: 8, endHour: 11 });
-    expect(pages[1]).toMatchObject({ startHour: 12, endHour: 15 });
+    // Half an hour either side, on the half hour: 8:30–10:00 and 12:30–2:30.
+    expect(pages[0]).toMatchObject({ startHour: 8.5, endHour: 10 });
+    expect(pages[1]).toMatchObject({ startHour: 12.5, endHour: 14.5 });
   });
 
   it('offers the free times inside each session, around the student’s events', () => {

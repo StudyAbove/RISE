@@ -9,7 +9,7 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { format, setHours, startOfDay } from 'date-fns';
+import { addMinutes, format, startOfDay } from 'date-fns';
 
 import ChevronLeftIcon from '../../../../assets/icons/calendar/chevron-left.svg';
 import { colors } from '../../../theme/colors';
@@ -143,7 +143,11 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now, accent }: Pr
         scrollEventThrottle={32}
       >
         {pages.map((item) => {
-          const hours = Array.from({ length: item.endHour - item.startHour + 1 }, (_, i) => item.startHour + i);
+          // Every half hour shown; whole hours get a label and a stronger line.
+          const halfHours = Array.from(
+            { length: Math.round((item.endHour - item.startHour) * 2) + 1 },
+            (_, i) => item.startHour + i / 2,
+          );
           const height = (item.endHour - item.startHour) * HOUR_HEIGHT;
           const twoDays = item.days.length > 1;
 
@@ -153,17 +157,19 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now, accent }: Pr
               <View style={styles.gutter}>
                 {twoDays && <View style={styles.dayHeaderSpace} />}
                 <View style={[styles.gutterHours, { height }]}>
-                  {hours.map((hour) => (
-                    <Text key={hour} style={[styles.hourLabel, { top: (hour - item.startHour) * HOUR_HEIGHT }]}>
-                      {format(setHours(startOfDay(now), hour), 'h a')}
-                    </Text>
-                  ))}
+                  {halfHours
+                    .filter((hour) => Number.isInteger(hour))
+                    .map((hour) => (
+                      <Text key={hour} style={[styles.hourLabel, { top: (hour - item.startHour) * HOUR_HEIGHT }]}>
+                        {format(addMinutes(startOfDay(now), hour * 60), 'h a')}
+                      </Text>
+                    ))}
                 </View>
               </View>
 
               {item.days.map((day) => {
-                const top = setHours(startOfDay(day.day), item.startHour).getTime();
-                const bottom = setHours(startOfDay(day.day), item.endHour).getTime();
+                const top = addMinutes(startOfDay(day.day), item.startHour * 60).getTime();
+                const bottom = addMinutes(startOfDay(day.day), item.endHour * 60).getTime();
                 const y = (date: Date) => ((Math.max(top, Math.min(bottom, date.getTime())) - top) / 3_600_000) * HOUR_HEIGHT;
 
                 return (
@@ -176,15 +182,14 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now, accent }: Pr
 
                     <View style={[styles.grid, { height }]}>
                       {/* Hour lines, with lighter half-hour lines between. */}
-                      {hours.map((hour, index) => (
-                        <View key={hour}>
-                          <View style={[styles.hourLine, { top: (hour - item.startHour) * HOUR_HEIGHT }]} />
-                          {index < hours.length - 1 && (
-                            <View
-                              style={[styles.halfHourLine, { top: (hour - item.startHour + 0.5) * HOUR_HEIGHT }]}
-                            />
-                          )}
-                        </View>
+                      {halfHours.map((hour) => (
+                        <View
+                          key={hour}
+                          style={[
+                            Number.isInteger(hour) ? styles.hourLine : styles.halfHourLine,
+                            { top: (hour - item.startHour) * HOUR_HEIGHT },
+                          ]}
+                        />
                       ))}
 
                       {/* The student's own events around it. */}
