@@ -175,8 +175,11 @@ export function suggestTimes(
 /** How many weeks the office hours calendar scrolls through. */
 const CALENDAR_WEEKS = 3;
 
-/** Time shown before and after a day's office hours, in hours: half an hour. */
-const CALENDAR_PADDING_HOURS = 0.5;
+/** Time shown before and after a day's office hours, in hours. */
+const CALENDAR_PADDING_HOURS = 1;
+
+/** Less around a day with several sessions, which is already a long view. */
+const CALENDAR_PADDING_HOURS_SEVERAL = 0.5;
 
 export type CalendarEventBlock = { id: string; title: string; start: Date; end: Date };
 
@@ -194,7 +197,7 @@ export type OfficeHoursDay = {
 /** One swipe of the calendar: one office hours day. */
 export type OfficeHoursPage = {
   days: OfficeHoursDay[];
-  /** The hours shown, e.g. 11.5 to 14 for half an hour around 12:15–1:15. */
+  /** The hours shown, e.g. 11 to 14.5 for an hour around 12:15–1:15. */
   startHour: number;
   endHour: number;
 };
@@ -220,8 +223,7 @@ export function buildOfficeHoursDays(
       .map((slot) => ({ start: atTime(day, slot.start!), end: atTime(day, slot.end!) }))
       .sort((a, b) => a.start.getTime() - b.start.getTime());
 
-    // The same rules as the list of suggestions: free, on the hour and half
-    // hour, with an hour's notice.
+    // Free 15-minute slots with an hour's notice.
     const times = suggestTimesOnDay(sessions, busy, now);
 
     days.push({
@@ -251,7 +253,8 @@ function suggestTimesOnDay(
   const times: Suggestion[] = [];
 
   for (const session of sessions) {
-    for (let start = session.start; addMinutes(start, MEETING_MINUTES) <= session.end; start = addMinutes(start, STEP_MINUTES)) {
+    // Every 15 minutes, so a 1:00–2:00 session offers 1:00, 1:15, 1:30 and 1:45.
+    for (let start = session.start; addMinutes(start, MEETING_MINUTES) <= session.end; start = addMinutes(start, MEETING_MINUTES)) {
       const end = addMinutes(start, MEETING_MINUTES);
       const free = !busy.some((block) => block.start < end && block.end > start);
       if (start >= earliest && free) times.push({ start, end });
@@ -268,12 +271,20 @@ function suggestTimesOnDay(
 export function pageOfficeHoursDays(days: OfficeHoursDay[]): OfficeHoursPage[] {
   const hourOf = (date: Date) => date.getHours() + date.getMinutes() / 60;
 
-  return days.map((day) => ({
-    days: [day],
-    // Half an hour either side, on the half hour, e.g. 11:30 to 2:00 for 12:15–1:15.
-    startHour: Math.max(0, Math.floor((Math.min(...day.sessions.map((s) => hourOf(s.start))) - CALENDAR_PADDING_HOURS) * 2) / 2),
-    endHour: Math.min(24, Math.ceil((Math.max(...day.sessions.map((s) => hourOf(s.end))) + CALENDAR_PADDING_HOURS) * 2) / 2),
-  }));
+  return days.map((day) => {
+    // An hour around one session; half an hour around several,
+    // e.g. 9:00–9:30 and 1:00–2:00, so the page doesn't get too long.
+    const padding = day.sessions.length > 1 ? CALENDAR_PADDING_HOURS_SEVERAL : CALENDAR_PADDING_HOURS;
+    const first = Math.min(...day.sessions.map((s) => hourOf(s.start)));
+    const last = Math.max(...day.sessions.map((s) => hourOf(s.end)));
+
+    return {
+      days: [day],
+      // On the half hour, e.g. 11:00 to 2:30 for 12:15–1:15.
+      startHour: Math.max(0, Math.floor((first - padding) * 2) / 2),
+      endHour: Math.min(24, Math.ceil((last + padding) * 2) / 2),
+    };
+  });
 }
 
 /** Suggestions grouped by day, in order, for the day headings and their chips. */

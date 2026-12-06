@@ -143,10 +143,10 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now, accent }: Pr
         scrollEventThrottle={32}
       >
         {pages.map((item) => {
-          // Every half hour shown; whole hours get a label and a stronger line.
-          const halfHours = Array.from(
-            { length: Math.round((item.endHour - item.startHour) * 2) + 1 },
-            (_, i) => item.startHour + i / 2,
+          // A line every 15 minutes; whole hours get a label and the strongest line.
+          const marks = Array.from(
+            { length: Math.round((item.endHour - item.startHour) * 4) + 1 },
+            (_, i) => item.startHour + i / 4,
           );
           const height = (item.endHour - item.startHour) * HOUR_HEIGHT;
           const twoDays = item.days.length > 1;
@@ -157,7 +157,7 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now, accent }: Pr
               <View style={styles.gutter}>
                 {twoDays && <View style={styles.dayHeaderSpace} />}
                 <View style={[styles.gutterHours, { height }]}>
-                  {halfHours
+                  {marks
                     .filter((hour) => Number.isInteger(hour))
                     .map((hour) => (
                       <Text key={hour} style={[styles.hourLabel, { top: (hour - item.startHour) * HOUR_HEIGHT }]}>
@@ -181,12 +181,16 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now, accent }: Pr
                     )}
 
                     <View style={[styles.grid, { height }]}>
-                      {/* Hour lines, with lighter half-hour lines between. */}
-                      {halfHours.map((hour) => (
+                      {/* Hour lines, then lighter half-hour and quarter-hour lines. */}
+                      {marks.map((hour) => (
                         <View
                           key={hour}
                           style={[
-                            Number.isInteger(hour) ? styles.hourLine : styles.halfHourLine,
+                            Number.isInteger(hour)
+                              ? styles.hourLine
+                              : Number.isInteger(hour * 2)
+                                ? styles.halfHourLine
+                                : styles.quarterHourLine,
                             { top: (hour - item.startHour) * HOUR_HEIGHT },
                           ]}
                         />

@@ -103,6 +103,15 @@ export const styles = StyleSheet.create({
     height: 1,
     backgroundColor: colors.mistGreen,
   },
+  // The lightest lines, at :15 and :45, since meetings are 15 minutes.
+  quarterHourLine: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: colors.mistGreen,
+    opacity: 0.25,
+  },
   // Lighter than the hour lines, like a calendar's half hours.
   halfHourLine: {
     position: 'absolute',
@@ -110,7 +119,7 @@ export const styles = StyleSheet.create({
     right: 0,
     height: 1,
     backgroundColor: colors.mistGreen,
-    opacity: 0.45,
+    opacity: 0.6,
   },
   // The student's own events, in gray.
   event: {

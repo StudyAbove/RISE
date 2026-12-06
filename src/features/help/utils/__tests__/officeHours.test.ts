@@ -1,3 +1,5 @@
+import { format } from 'date-fns';
+
 import type { CalendarEvent } from '../../../../models/CalendarEvent';
 import type { OfficeHoursInfo, OfficeHoursSlot } from '../../../../repositories/officeHoursRepository';
 import {
@@ -225,9 +227,18 @@ describe('office hours calendar (#74)', () => {
 
     // Three weeks of Mondays and Tuesdays, one per page.
     expect(pages.map((page) => page.days.map(({ day }) => day.getDate()))).toEqual([[30], [1], [7], [8], [14], [15]]);
-    // Half an hour either side, on the half hour: 8:30–10:00 and 12:30–2:30.
-    expect(pages[0]).toMatchObject({ startHour: 8.5, endHour: 10 });
-    expect(pages[1]).toMatchObject({ startHour: 12.5, endHour: 14.5 });
+    // An hour either side, on the half hour: 8:00–10:30 and 12:00–3:00.
+    expect(pages[0]).toMatchObject({ startHour: 8, endHour: 10.5 });
+    expect(pages[1]).toMatchObject({ startHour: 12, endHour: 15 });
+  });
+
+  it('shows only half an hour around a day with several sessions', () => {
+    const [tuesday] = pageOfficeHoursDays(
+      buildOfficeHoursDays([slot({ start: '09:00', end: '09:30' }), slot({ start: '13:00', end: '14:00' })], [], now),
+    );
+
+    // 8:30 to 2:30, not 8:00 to 3:00.
+    expect(tuesday).toMatchObject({ startHour: 8.5, endHour: 14.5 });
   });
 
   it('offers the free times inside each session, around the student’s events', () => {
@@ -237,7 +248,8 @@ describe('office hours calendar (#74)', () => {
       now,
     );
 
-    expect(tuesday.times.map(({ start }) => start.getHours() * 60 + start.getMinutes())).toEqual([13 * 60 + 30]);
+    // Every free 15 minutes after the class ends at 1:15.
+    expect(tuesday.times.map(({ start }) => format(start, 'h:mm'))).toEqual(['1:15', '1:30', '1:45']);
     expect(tuesday.events.map(({ title }) => title)).toEqual(['CECS 448']);
   });
 });
