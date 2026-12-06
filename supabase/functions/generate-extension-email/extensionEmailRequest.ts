@@ -42,7 +42,7 @@ The message:
 - Mentions the due date if one is given, written exactly as given (e.g. "Wednesday, November 25"). You don't know today's date, so never call it "this Wednesday", "tomorrow", "next week" or anything else relative to today.
 - Includes the student's reason briefly if they gave one, in their own terms. Never invent a reason, an illness, or any detail the student didn't give. If there is no reason, just ask politely without one.
 - Asks for a short extension without naming a new date.
-- Says that if an extension isn't possible, the student understands and will submit what they have by the original deadline.
+- Says that if an extension isn't possible, the student understands. If "Deadline passed" is "no", they'll submit what they have by the original deadline. If it's "yes", the deadline is already behind them, so never promise to meet it: say they'll submit what they have as soon as possible instead.
 - Thanks the professor.
 - Ends with "Sincerely," and the student's name on the next line. If no name is given, use "[Your name]".
 - Is plain text in 3 or 4 short paragraphs, under 120 words, with no markdown.
@@ -102,12 +102,23 @@ function formatDueDate(dueAt: string, timeZone: string | null) {
   }
 }
 
-export function buildEmailPrompt(input: ExtensionEmailInput, timeZone: string | null = null) {
+/**
+ * The details Claude writes the email from. `now` decides whether the
+ * deadline has passed, since Claude doesn't know today's date.
+ */
+export function buildEmailPrompt(
+  input: ExtensionEmailInput,
+  timeZone: string | null = null,
+  now: Date = new Date(),
+) {
+  const passed = input.dueAt ? Date.parse(input.dueAt) < now.getTime() : null;
+
   return [
     `Class: ${input.className}`,
     `Professor's name: ${input.professorName ?? 'not given'}`,
     `Assignment: ${input.assignmentTitle}`,
     `Due: ${input.dueAt ? formatDueDate(input.dueAt, timeZone) : 'not given'}`,
+    `Deadline passed: ${passed === null ? 'unknown' : passed ? 'yes' : 'no'}`,
     `Reason: ${input.reason ?? 'not given'}`,
     `Student's name: ${input.studentName ?? 'not given'}`,
   ].join('\n');

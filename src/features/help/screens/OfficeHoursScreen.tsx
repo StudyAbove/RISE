@@ -9,6 +9,7 @@ import { getCalendarEventsInRange } from '../../../repositories/calendarEventsRe
 import { fetchOfficeHours, type OfficeHoursInfo } from '../../../repositories/officeHoursRepository';
 import { colors } from '../../../theme/colors';
 import { getCourseColor } from '../../../theme/courseColors';
+import { getCourseTitle } from '../../canvas/utils/courseNames';
 import { createCalendarEventWithSync } from '../../calendar/services/calendarEventSyncService';
 import { BookingRequiredModal } from '../components/BookingRequiredModal';
 import { DayPreview } from '../components/DayPreview';
@@ -150,7 +151,7 @@ export function OfficeHoursScreen() {
       courses.map((option) => ({
         value: option.id,
         label: courseLabel(option),
-        description: option.code && option.name !== option.code ? option.name : undefined,
+        description: getCourseTitle(option.name, option.code) ?? undefined,
         accent: getCourseColor(option.color).color,
       })),
     [courses],

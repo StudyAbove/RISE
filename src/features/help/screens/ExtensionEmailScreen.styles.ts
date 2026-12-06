@@ -38,23 +38,30 @@ export const styles = StyleSheet.create({
     borderColor: colors.mistGreen,
     backgroundColor: colors.softWhite,
   },
-  subjectRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginBottom: 14,
+  // "Subject" above the subject, with a line before the message.
+  subjectBlock: {
+    gap: 2,
+    paddingBottom: 12,
+    marginBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.mistGreen,
+  },
+  subjectLabel: {
+    fontFamily: fonts.body.medium,
+    fontSize: 12,
+    color: colors.mutedGrayGreen,
   },
   subject: {
     fontFamily: fonts.body.semiBold,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 15,
+    lineHeight: 21,
     color: colors.deepOlive,
   },
   // TextInputs add their own padding; remove it so the editable email lines
   // up like plain text in the card.
   subjectInput: {
-    flex: 1,
     padding: 0,
+    textAlignVertical: 'top',
   },
   bodyInput: {
     padding: 0,

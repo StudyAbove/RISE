@@ -54,6 +54,22 @@ describe('parseEmailRequest', () => {
 });
 
 describe('buildEmailPrompt', () => {
+  it('says whether the deadline has passed, so the email doesn’t promise to meet it', () => {
+    const input = {
+      className: 'CECS 323',
+      assignmentTitle: 'Project 2',
+      dueAt: '2026-11-26T07:59:00Z',
+      reason: null,
+      professorName: null,
+      studentName: null,
+    };
+
+    expect(buildEmailPrompt(input, null, new Date('2026-12-06T12:00:00Z'))).toContain('Deadline passed: yes');
+    expect(buildEmailPrompt(input, null, new Date('2026-11-20T12:00:00Z'))).toContain('Deadline passed: no');
+    expect(buildEmailPrompt({ ...input, dueAt: null })).toContain('Deadline passed: unknown');
+    expect(EXTENSION_EMAIL_SYSTEM_PROMPT).toContain('as soon as possible');
+  });
+
   it('gives Claude every detail, with the due date in the student’s time zone', () => {
     const prompt = buildEmailPrompt(
       {
@@ -66,6 +82,7 @@ describe('buildEmailPrompt', () => {
         studentName: 'Julia Matinyan',
       },
       'America/Los_Angeles',
+      new Date('2026-11-10T12:00:00Z'),
     );
 
     expect(prompt).toBe(
@@ -74,6 +91,7 @@ describe('buildEmailPrompt', () => {
         "Professor's name: Dr. Jane Smith",
         'Assignment: Milestone 4 report',
         'Due: Friday, November 13',
+        'Deadline passed: no',
         'Reason: I was sick this week.',
         "Student's name: Julia Matinyan",
       ].join('\n'),

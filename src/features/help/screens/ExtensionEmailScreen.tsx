@@ -13,6 +13,7 @@ import {
 } from '../../../repositories/extensionEmailRepository';
 import { colors } from '../../../theme/colors';
 import { getCourseColor } from '../../../theme/courseColors';
+import { getCourseTitle } from '../../canvas/utils/courseNames';
 import { HelpToolLayout } from '../components/HelpToolLayout';
 import { SelectField } from '../components/SelectField';
 import { fieldStyles } from '../components/SelectField.styles';
@@ -118,7 +119,7 @@ export function ExtensionEmailScreen() {
       courses.map((option) => ({
         value: option.id,
         label: courseLabel(option),
-        description: option.code && option.name !== option.code ? option.name : undefined,
+        description: getCourseTitle(option.name, option.code) ?? undefined,
         accent: getCourseColor(option.color).color,
       })),
     [courses],
@@ -308,12 +309,15 @@ export function ExtensionEmailScreen() {
             ) : email ? (
               // Editable so the student can personalize the email before copying it (#73).
               <>
-                <View style={styles.subjectRow}>
-                  <Text style={styles.subject}>Subject:</Text>
+                {/* The label sits above the subject, so the two never misalign. */}
+                <View style={styles.subjectBlock}>
+                  <Text style={styles.subjectLabel}>Subject</Text>
                   <TextInput
                     accessibilityLabel="Email subject"
                     value={email.subject}
                     onChangeText={(subject) => editEmail({ subject })}
+                    multiline
+                    scrollEnabled={false}
                     style={[styles.subject, styles.subjectInput]}
                   />
                 </View>
