@@ -144,8 +144,15 @@ export function OfficeHoursScreen() {
   const days = useMemo(() => groupByDay(suggestions), [suggestions]);
   const chosenTime = suggestions.find((time) => time.start.getTime() === chosen) ?? null;
 
+  // Each class with its color and full name, like its assignment cards.
   const classOptions = useMemo(
-    () => courses.map((option) => ({ value: option.id, label: courseLabel(option) })),
+    () =>
+      courses.map((option) => ({
+        value: option.id,
+        label: courseLabel(option),
+        description: option.code && option.name !== option.code ? option.name : undefined,
+        accent: getCourseColor(option.color).color,
+      })),
     [courses],
   );
 

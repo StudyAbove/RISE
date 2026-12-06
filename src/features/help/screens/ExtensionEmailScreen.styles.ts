@@ -3,7 +3,8 @@ import { StyleSheet } from 'react-native';
 import { colors } from '../../../theme/colors';
 import { fonts } from '../../../theme/typography';
 
-// Sizes and spacing follow the Figma "Help - Email" screen.
+// Spacing follows the Figma "Help - Email" screen. Text is larger than the
+// Figma, which was too small to read comfortably on a phone.
 export const styles = StyleSheet.create({
   form: {
     marginTop: 25,
@@ -11,7 +12,7 @@ export const styles = StyleSheet.create({
   },
   fieldNote: {
     fontFamily: fonts.body.regular,
-    fontSize: 11,
+    fontSize: 12,
     color: colors.mutedGrayGreen,
     marginTop: -8,
   },
@@ -24,15 +25,14 @@ export const styles = StyleSheet.create({
   },
   previewTitle: {
     fontFamily: fonts.heading.bold,
-    fontSize: 14,
+    fontSize: 17,
     color: colors.deepOlive,
-    marginTop: 14,
-    marginBottom: 2,
+    marginTop: 24,
+    marginBottom: 8,
   },
   previewCard: {
-    minHeight: 239,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
     borderRadius: 14,
     borderWidth: 2,
     borderColor: colors.mistGreen,
@@ -46,8 +46,8 @@ export const styles = StyleSheet.create({
   },
   subject: {
     fontFamily: fonts.body.semiBold,
-    fontSize: 9.5,
-    lineHeight: 14,
+    fontSize: 14,
+    lineHeight: 20,
     color: colors.deepOlive,
   },
   // TextInputs add their own padding; remove it so the editable email lines
@@ -62,24 +62,19 @@ export const styles = StyleSheet.create({
   },
   previewText: {
     fontFamily: fonts.body.regular,
-    fontSize: 9.5,
-    lineHeight: 14,
+    fontSize: 14,
+    lineHeight: 21,
     color: colors.deepOlive,
   },
-  // The Figma template before the email is written.
-  templateText: {
-    color: colors.mutedGrayGreen,
-  },
   generating: {
-    flex: 1,
-    minHeight: 209,
+    minHeight: 120,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
   },
   message: {
     fontFamily: fonts.body.medium,
-    fontSize: 12,
+    fontSize: 13,
     color: colors.deepOlive,
     marginTop: 12,
   },
@@ -104,7 +99,7 @@ export const styles = StyleSheet.create({
   },
   secondaryButtonText: {
     fontFamily: fonts.body.medium,
-    fontSize: 13,
+    fontSize: 14,
     color: colors.eucalyptus,
   },
   disabled: {

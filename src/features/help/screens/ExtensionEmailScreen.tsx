@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import { format } from 'date-fns';
+import { differenceInHours, format } from 'date-fns';
 
 import { fetchCanvasCourses, type CanvasCourse } from '../../../repositories/canvasRepository';
 import {
@@ -12,11 +12,11 @@ import {
   type OpenAssignment,
 } from '../../../repositories/extensionEmailRepository';
 import { colors } from '../../../theme/colors';
+import { getCourseColor } from '../../../theme/courseColors';
 import { HelpToolLayout } from '../components/HelpToolLayout';
 import { SelectField } from '../components/SelectField';
 import { fieldStyles } from '../components/SelectField.styles';
 import {
-  EMAIL_PREVIEW_TEMPLATE,
   formatEmailForCopy,
   getMissingFieldsMessage,
 } from '../utils/extensionEmail';
@@ -35,9 +35,12 @@ function courseLabel(course: CanvasCourse) {
   return course.code ?? course.name;
 }
 
-/** "Milestone 4 report · Fri, Nov 13", so similar names are easy to tell apart. */
-function assignmentLabel(assignment: OpenAssignment) {
-  return assignment.dueAt ? `${assignment.title} · ${format(assignment.dueAt, 'EEE, MMM d')}` : assignment.title;
+// Due within this many hours shows in red in the Assignment list.
+const DUE_SOON_HOURS = 48;
+
+/** "Due Fri, Nov 13", so similar names are easy to tell apart. */
+function dueLabel(assignment: OpenAssignment) {
+  return assignment.dueAt ? `Due ${format(assignment.dueAt, 'EEE, MMM d')}` : 'No due date';
 }
 
 /**
@@ -109,17 +112,31 @@ export function ExtensionEmailScreen() {
   const savedAssignment = assignments.find((assignment) => assignment.id === assignmentChoice) ?? null;
   const assignmentTitle = savedAssignment?.title ?? (assignmentChoice === TYPE_MY_OWN ? customTitle : '');
 
+  // Each class with its color and full name, like its assignment cards.
   const classOptions = useMemo(
-    () => courses.map((option) => ({ value: option.id, label: courseLabel(option) })),
+    () =>
+      courses.map((option) => ({
+        value: option.id,
+        label: courseLabel(option),
+        description: option.code && option.name !== option.code ? option.name : undefined,
+        accent: getCourseColor(option.color).color,
+      })),
     [courses],
   );
-  const assignmentOptions = useMemo(
-    () => [
-      ...assignments.map((assignment) => ({ value: assignment.id, label: assignmentLabel(assignment) })),
-      { value: TYPE_MY_OWN, label: 'Type my own' },
-    ],
-    [assignments],
-  );
+  // Each assignment with its due date, in red when it's due within 2 days.
+  const assignmentOptions = useMemo(() => {
+    const now = new Date();
+
+    return [
+      ...assignments.map((assignment) => ({
+        value: assignment.id,
+        label: assignment.title,
+        description: dueLabel(assignment),
+        urgent: assignment.dueAt !== null && differenceInHours(assignment.dueAt, now) < DUE_SOON_HOURS,
+      })),
+      { value: TYPE_MY_OWN, label: 'Type my own', description: 'For work that isn’t in the list' },
+    ];
+  }, [assignments]);
 
   const toggleList = (list: Exclude<OpenList, null>) =>
     setOpenList((current) => (current === list ? null : list));
@@ -193,8 +210,9 @@ export function ExtensionEmailScreen() {
 
   return (
     <HelpToolLayout
+      hills
       title="Ask for an extension"
-      subtitle="Pick your class and fill in the blanks. We’ll write the rest."
+      subtitle="Need more time on an assignment? Pick the class and assignment, add a reason if you want, and RISE writes a polite email to your professor asking for an extension."
     >
       <View style={styles.form}>
         <SelectField
@@ -257,48 +275,63 @@ export function ExtensionEmailScreen() {
         </View>
       </View>
 
-      <Text accessibilityRole="header" style={styles.previewTitle}>
-        Preview
-      </Text>
-      <View style={styles.previewCard} accessibilityLiveRegion="polite">
-        {generating ? (
-          <View style={styles.generating}>
-            <ActivityIndicator color={colors.deepOlive} />
-            <Text style={styles.previewText}>Writing your email…</Text>
-          </View>
-        ) : email ? (
-          // Editable so the student can personalize the email before copying it (#73).
-          <>
-            <View style={styles.subjectRow}>
-              <Text style={styles.subject}>Subject:</Text>
-              <TextInput
-                accessibilityLabel="Email subject"
-                value={email.subject}
-                onChangeText={(subject) => editEmail({ subject })}
-                style={[styles.subject, styles.subjectInput]}
-              />
-            </View>
-            <TextInput
-              accessibilityLabel="Email message"
-              value={email.body}
-              onChangeText={(body) => editEmail({ body })}
-              multiline
-              scrollEnabled={false}
-              style={[styles.previewText, styles.bodyInput]}
-            />
-          </>
-        ) : (
-          <Text style={[styles.previewText, styles.templateText]}>{EMAIL_PREVIEW_TEMPLATE}</Text>
-        )}
-      </View>
-
       {message && (
         <Text accessibilityRole="alert" style={styles.message}>
           {message}
         </Text>
       )}
 
-      {email ? (
+      {/* Generate comes right after the form; the email shows once it's written. */}
+      {!email && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: generating, busy: generating }}
+          disabled={generating}
+          onPress={() => void generateEmail()}
+          style={({ pressed }) => [styles.primaryButton, generating && styles.disabled, pressed && styles.pressed]}
+        >
+          <Text style={styles.primaryButtonText}>{generating ? 'Writing…' : 'Generate email'}</Text>
+        </Pressable>
+      )}
+
+      {(generating || email) && (
+        <>
+          <Text accessibilityRole="header" style={styles.previewTitle}>
+            Your email
+          </Text>
+          <View style={styles.previewCard} accessibilityLiveRegion="polite">
+            {generating ? (
+              <View style={styles.generating}>
+                <ActivityIndicator color={colors.deepOlive} />
+                <Text style={styles.previewText}>Writing your email…</Text>
+              </View>
+            ) : email ? (
+              // Editable so the student can personalize the email before copying it (#73).
+              <>
+                <View style={styles.subjectRow}>
+                  <Text style={styles.subject}>Subject:</Text>
+                  <TextInput
+                    accessibilityLabel="Email subject"
+                    value={email.subject}
+                    onChangeText={(subject) => editEmail({ subject })}
+                    style={[styles.subject, styles.subjectInput]}
+                  />
+                </View>
+                <TextInput
+                  accessibilityLabel="Email message"
+                  value={email.body}
+                  onChangeText={(body) => editEmail({ body })}
+                  multiline
+                  scrollEnabled={false}
+                  style={[styles.previewText, styles.bodyInput]}
+                />
+              </>
+            ) : null}
+          </View>
+        </>
+      )}
+
+      {email && (
         <>
           <Pressable
             accessibilityRole="button"
@@ -317,16 +350,6 @@ export function ExtensionEmailScreen() {
             <Text style={styles.secondaryButtonText}>Write it again</Text>
           </Pressable>
         </>
-      ) : (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: generating, busy: generating }}
-          disabled={generating}
-          onPress={() => void generateEmail()}
-          style={({ pressed }) => [styles.primaryButton, generating && styles.disabled, pressed && styles.pressed]}
-        >
-          <Text style={styles.primaryButtonText}>{generating ? 'Writing…' : 'Generate email'}</Text>
-        </Pressable>
       )}
     </HelpToolLayout>
   );

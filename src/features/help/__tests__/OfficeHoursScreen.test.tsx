@@ -81,7 +81,7 @@ afterEach(() => {
 
 async function chooseClass() {
   await fireEvent.press(await screen.findByRole('button', { name: 'Class, Select a class' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'CECS 323' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'CECS 323, Database Fundamentals' }));
 }
 
 describe('OfficeHoursScreen (#74)', () => {
@@ -240,7 +240,7 @@ describe('OfficeHoursScreen (#74)', () => {
     expect(await screen.findByText('Neal Terrell’s office hours')).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Class, CECS 323' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'CECS 323' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'CECS 323, Database Fundamentals' }));
 
     expect(screen.getByText('Neal Terrell’s office hours')).toBeTruthy();
     expect(screen.queryByText(/doesn’t have this class’s syllabus yet/)).toBeNull();

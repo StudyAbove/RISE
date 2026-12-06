@@ -75,26 +75,30 @@ describe('ExtensionEmailScreen (#72)', () => {
 
     await fireEvent.press(await screen.findByRole('button', { name: 'Class, Select a class' }));
 
-    expect(screen.getByRole('button', { name: 'CECS 491B' })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'BIO 200' })).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: 'OLD 100' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'CECS 491B, Senior Project' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'BIO 200, Cell Biology' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'OLD 100, Old Class' })).toBeNull();
 
-    await fireEvent.press(screen.getByRole('button', { name: 'CECS 491B' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'CECS 491B, Senior Project' }));
     expect(mockFetchAssignments).toHaveBeenCalledWith('c1');
 
     await fireEvent.press(screen.getByRole('button', { name: 'Assignment, Select an assignment' }));
 
-    expect(await screen.findByRole('button', { name: 'Milestone 4 report · Fri, Nov 13' })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Peer review' })).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Type my own' })).toBeOnTheScreen();
+    expect(await screen.findByRole('button', { name: 'Milestone 4 report, Due Fri, Nov 13' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Peer review, No due date' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Type my own, For work that isn’t in the list' })).toBeOnTheScreen();
   });
 
   it('writes the email for the chosen class and assignment, with the reason', async () => {
     await render(<ExtensionEmailScreen />);
 
-    await chooseClass('CECS 491B');
-    await chooseAssignment('Milestone 4 report · Fri, Nov 13');
+    await chooseClass('CECS 491B, Senior Project');
+    await chooseAssignment('Milestone 4 report, Due Fri, Nov 13');
     await fireEvent.changeText(screen.getByLabelText('Reason (optional)'), ' I was sick this week. ');
+
+    // No email shows until it's written; Generate comes right after the form.
+    expect(screen.queryByRole('header', { name: 'Your email' })).toBeNull();
+
     await fireEvent.press(screen.getByRole('button', { name: 'Generate email' }));
 
     expect(mockRequestEmail).toHaveBeenCalledWith({
@@ -106,13 +110,14 @@ describe('ExtensionEmailScreen (#72)', () => {
     });
     expect(await screen.findByDisplayValue(email.subject)).toBeOnTheScreen();
     expect(screen.getByDisplayValue(email.body)).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Your email' })).toBeOnTheScreen();
   });
 
   it('lets the student type an assignment that isn’t in the list', async () => {
     await render(<ExtensionEmailScreen />);
 
-    await chooseClass('BIO 200');
-    await chooseAssignment('Type my own');
+    await chooseClass('BIO 200, Cell Biology');
+    await chooseAssignment('Type my own, For work that isn’t in the list');
     await fireEvent.changeText(screen.getByLabelText('Assignment name'), 'Lab 5 redo');
     await fireEvent.press(screen.getByRole('button', { name: 'Generate email' }));
 
@@ -127,7 +132,7 @@ describe('ExtensionEmailScreen (#72)', () => {
 
   it.each([
     ['nothing is chosen', async () => {}, 'Choose a class and an assignment first.'],
-    ['there is no assignment', () => chooseClass('CECS 491B'), 'Choose or type the assignment first.'],
+    ['there is no assignment', () => chooseClass('CECS 491B, Senior Project'), 'Choose or type the assignment first.'],
   ])('asks for what’s missing when %s', async (_case, fillIn, message) => {
     await render(<ExtensionEmailScreen />);
     await screen.findByRole('button', { name: 'Class, Select a class' });
@@ -142,8 +147,8 @@ describe('ExtensionEmailScreen (#72)', () => {
   it('copies the subject and message', async () => {
     await render(<ExtensionEmailScreen />);
 
-    await chooseClass('CECS 491B');
-    await chooseAssignment('Peer review');
+    await chooseClass('CECS 491B, Senior Project');
+    await chooseAssignment('Peer review, No due date');
     await fireEvent.press(screen.getByRole('button', { name: 'Generate email' }));
     await fireEvent.press(await screen.findByRole('button', { name: 'Copy email' }));
 
@@ -156,8 +161,8 @@ describe('ExtensionEmailScreen (#72)', () => {
 
     await render(<ExtensionEmailScreen />);
 
-    await chooseClass('CECS 491B');
-    await chooseAssignment('Peer review');
+    await chooseClass('CECS 491B, Senior Project');
+    await chooseAssignment('Peer review, No due date');
     await fireEvent.press(screen.getByRole('button', { name: 'Generate email' }));
 
     await waitFor(() => {
@@ -171,8 +176,8 @@ describe('Editing the extension email (#73)', () => {
   it('copies the student’s edited subject and message instead of the original', async () => {
     await render(<ExtensionEmailScreen />);
 
-    await chooseClass('CECS 491B');
-    await chooseAssignment('Peer review');
+    await chooseClass('CECS 491B, Senior Project');
+    await chooseAssignment('Peer review, No due date');
     await fireEvent.press(screen.getByRole('button', { name: 'Generate email' }));
 
     const editedSubject = 'Extension request: Peer review (CECS 491B)';
@@ -188,8 +193,8 @@ describe('Editing the extension email (#73)', () => {
   it('shows Copy email again after an edit, so "Copied!" isn’t out of date', async () => {
     await render(<ExtensionEmailScreen />);
 
-    await chooseClass('CECS 491B');
-    await chooseAssignment('Peer review');
+    await chooseClass('CECS 491B, Senior Project');
+    await chooseAssignment('Peer review, No due date');
     await fireEvent.press(screen.getByRole('button', { name: 'Generate email' }));
     await fireEvent.press(await screen.findByRole('button', { name: 'Copy email' }));
     expect(await screen.findByRole('button', { name: 'Copied!' })).toBeOnTheScreen();
