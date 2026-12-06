@@ -2,9 +2,13 @@ import { StyleSheet } from 'react-native';
 
 import { colors } from '../../../theme/colors';
 import { fonts } from '../../../theme/typography';
+import { MEETING_MINUTES } from '../utils/officeHours';
 
-/** Height of one hour. A time pill fills most of its half hour. */
-export const HOUR_HEIGHT = 76;
+/** Height of one hour, tall enough that a 15-minute pill is easy to tap. */
+export const HOUR_HEIGHT = 96;
+
+/** A time pill covers exactly its meeting, so it never runs into an event. */
+export const PILL_HEIGHT = (HOUR_HEIGHT * MEETING_MINUTES) / 60 - 2;
 
 const CARD_PADDING = 12;
 const CARD_BORDER = 2;
@@ -128,7 +132,7 @@ export const styles = StyleSheet.create({
     position: 'absolute',
     left: 12,
     right: 8,
-    height: HOUR_HEIGHT / 2 - 6,
+    height: PILL_HEIGHT,
     borderRadius: 999,
     borderWidth: 1.5,
     backgroundColor: colors.softWhite,
@@ -139,7 +143,7 @@ export const styles = StyleSheet.create({
   },
   timeText: {
     fontFamily: fonts.body.semiBold,
-    fontSize: 14,
+    fontSize: 13,
     color: colors.deepOlive,
   },
   timeTextChosen: {

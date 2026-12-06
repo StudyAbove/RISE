@@ -42,7 +42,7 @@ function pageLabel(page: OfficeHoursPage) {
 
 function CheckIcon() {
   return (
-    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" accessible={false}>
+    <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" accessible={false}>
       <Path d="M20 6L9 17L4 12" stroke={colors.deepOlive} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
@@ -216,7 +216,7 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now, accent }: Pr
                             onPress={() => onChoose(time)}
                             style={({ pressed }) => [
                               styles.time,
-                              { top: y(time.start) + 3, borderColor: accent.color },
+                              { top: y(time.start) + 1, borderColor: accent.color },
                               selected && { backgroundColor: accent.color },
                               pressed && styles.pressed,
                             ]}
