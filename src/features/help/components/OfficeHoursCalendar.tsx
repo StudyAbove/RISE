@@ -206,9 +206,7 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now, accent }: Pr
                           <Pressable
                             key={time.start.getTime()}
                             accessibilityRole="radio"
-                            accessibilityLabel={`${format(time.start, 'EEEE, MMMM d')}, ${formatRange(time.start, time.end)}${
-                              time.bookingLink ? ', needs booking' : ''
-                            }`}
+                            accessibilityLabel={`${format(time.start, 'EEEE, MMMM d')}, ${formatRange(time.start, time.end)}`}
                             accessibilityState={{ selected }}
                             onPress={() => onChoose(time)}
                             style={({ pressed }) => [
@@ -221,8 +219,6 @@ export function OfficeHoursCalendar({ pages, chosen, onChoose, now, accent }: Pr
                             {selected && <CheckIcon />}
                             <Text style={[styles.timeText, selected && styles.timeTextChosen]}>
                               {format(time.start, 'h:mm a')}
-                              {/* Booked on the professor's page, not just added. */}
-                              {time.bookingLink ? ' · Book' : ''}
                             </Text>
                           </Pressable>
                         );

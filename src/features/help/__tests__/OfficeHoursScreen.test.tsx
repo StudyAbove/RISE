@@ -156,7 +156,7 @@ describe('OfficeHoursScreen (#74)', () => {
 
     expect(Linking.openURL).toHaveBeenCalledWith('https://calendar.google.com/calendar/appointments/schedules/abc');
     // It stays one tap away after closing the popup.
-    expect(screen.getByRole('link', { name: 'Open scheduling page' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Go to booking page' })).toBeTruthy();
   });
 
   it('writes an email asking for a free time when it’s by appointment', async () => {
@@ -250,7 +250,7 @@ describe('OfficeHoursScreen (#74)', () => {
     expect(screen.queryByText(/doesn’t have this class’s syllabus yet/)).toBeNull();
   });
 
-  it('sends a class with a booking page to it, even for its walk-in times, and never adds it', async () => {
+  it('sends a class with a booking page to it, even with walk-in times, without a calendar', async () => {
     mockFetchOfficeHours.mockResolvedValue({
       professorName: 'Fahd Albinali',
       professorEmail: null,
@@ -270,10 +270,12 @@ describe('OfficeHoursScreen (#74)', () => {
     await render(<OfficeHoursScreen />);
     await chooseClass();
 
-    // Even the Wednesday walk-in time is booked on the page.
-    await fireEvent.press(
-      await screen.findByRole('radio', { name: 'Wednesday, December 2, 9:00 – 9:15 AM, needs booking' }),
-    );
+    // The Figma popup first; closing it leaves the booking page one tap away.
+    expect(await screen.findByText('Booking required')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+
+    // No calendar: the booking page knows which times are open.
+    expect(screen.queryByText('Pick a time')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add to calendar' })).toBeNull();
 
     await fireEvent.press(screen.getByRole('link', { name: 'Go to booking page' }));

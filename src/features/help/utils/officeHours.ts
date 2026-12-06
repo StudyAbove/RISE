@@ -44,22 +44,14 @@ export function getBookingMode(info: OfficeHoursInfo | null): BookingMode {
   const required = slots.filter((slot) => slot.requiredBooking);
 
   // A class with a booking page books every office hours time there, even
-  // ones the syllabus lists as walk-in (e.g. CECS 491B), so RISE never adds
-  // one to the calendar without it being booked.
-  const bookingPage = required.find((slot) => slot.bookingLink)?.bookingLink ?? null;
+  // ones the syllabus lists as walk-in (e.g. CECS 491B). The page knows
+  // which times are open, so RISE sends the student there.
+  const bookingPage = required.find((slot) => slot.bookingLink)?.bookingLink;
+  if (bookingPage) return { kind: 'link', link: bookingPage };
 
   // Set hours anyone can come to take priority over "or by appointment".
-  if (walkIn.length > 0) {
-    const timed = slots.filter(hasTimes);
-    return {
-      kind: 'times',
-      slots: bookingPage
-        ? timed.map((slot) => ({ ...slot, requiredBooking: true, bookingLink: bookingPage }))
-        : walkIn,
-    };
-  }
+  if (walkIn.length > 0) return { kind: 'times', slots: walkIn };
 
-  if (bookingPage) return { kind: 'link', link: bookingPage };
   if (required.length > 0) return { kind: 'email' };
 
   return { kind: 'none' };
@@ -134,12 +126,7 @@ export function getBusyTimes(events: CalendarEvent[]): { start: Date; end: Date 
     });
 }
 
-export type Suggestion = {
-  start: Date;
-  end: Date;
-  /** The page to book this time on, when the session needs booking first. */
-  bookingLink?: string | null;
-};
+export type Suggestion = { start: Date; end: Date };
 
 /**
  * Every free time in a week, on the hour and half hour, earliest first (#74): inside the set
@@ -196,8 +183,8 @@ export type CalendarEventBlock = { id: string; title: string; start: Date; end: 
 /** One office hours day in the calendar picker (#74). */
 export type OfficeHoursDay = {
   day: Date;
-  /** The office hours sessions that day; bookingLink when one needs booking. */
-  sessions: { start: Date; end: Date; bookingLink?: string | null }[];
+  /** The office hours sessions that day. */
+  sessions: { start: Date; end: Date }[];
   /** Free times to pick, on the hour and half hour. */
   times: Suggestion[];
   /** The student's own timed events, to show around the sessions. */
@@ -230,11 +217,7 @@ export function buildOfficeHoursDays(
     if (todays.length === 0) continue;
 
     const sessions = todays
-      .map((slot) => ({
-        start: atTime(day, slot.start!),
-        end: atTime(day, slot.end!),
-        bookingLink: slot.requiredBooking ? slot.bookingLink : null,
-      }))
+      .map((slot) => ({ start: atTime(day, slot.start!), end: atTime(day, slot.end!) }))
       .sort((a, b) => a.start.getTime() - b.start.getTime());
 
     // The same rules as the list of suggestions: free, on the hour and half
@@ -260,7 +243,7 @@ export function buildOfficeHoursDays(
 
 /** Free times inside one day's sessions. */
 function suggestTimesOnDay(
-  sessions: { start: Date; end: Date; bookingLink?: string | null }[],
+  sessions: { start: Date; end: Date }[],
   busy: { start: Date; end: Date }[],
   now: Date,
 ): Suggestion[] {
@@ -271,7 +254,7 @@ function suggestTimesOnDay(
     for (let start = session.start; addMinutes(start, MEETING_MINUTES) <= session.end; start = addMinutes(start, STEP_MINUTES)) {
       const end = addMinutes(start, MEETING_MINUTES);
       const free = !busy.some((block) => block.start < end && block.end > start);
-      if (start >= earliest && free) times.push({ start, end, bookingLink: session.bookingLink ?? null });
+      if (start >= earliest && free) times.push({ start, end });
     }
   }
 
