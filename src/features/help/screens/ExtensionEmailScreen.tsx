@@ -31,6 +31,7 @@ import {
   formatEmailForCopy,
   getMissingFieldsMessage,
 } from '../utils/extensionEmail';
+import CopyIcon from '../../../../assets/icons/copy.svg';
 import { styles } from './ExtensionEmailScreen.styles';
 
 // The Assignment dropdown's last option, for work that isn't in the list.
@@ -431,16 +432,19 @@ export function ExtensionEmailScreen() {
             </Text>
           )}
 
-          {/* Sends from the student's Canvas account through the Rise extension. */}
-          {(!sent || sent.status === 'failed') && (
-            <>
+          {/* Send in Canvas and Copy side by side; Copy fills the row once it's sent. */}
+          <View style={styles.actionRow}>
+            {(!sent || sent.status === 'failed') && (
+              // Sends from the student's Canvas account through the Rise extension.
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel={sent?.status === 'failed' ? 'Send again in Canvas' : 'Send in Canvas'}
                 accessibilityHint="Asks before sending this email to your professor as a Canvas message"
                 accessibilityState={{ disabled: !canvasConnected }}
                 disabled={!canvasConnected}
                 onPress={() => setConfirmSend(true)}
                 style={({ pressed }) => [
+                  styles.actionButton,
                   styles.canvasButton,
                   !canvasConnected && styles.disabled,
                   pressed && styles.pressed,
@@ -449,25 +453,31 @@ export function ExtensionEmailScreen() {
                 <View style={styles.canvasLogoCircle}>
                   <Image source={CANVAS_LOGO} style={styles.canvasLogo} accessibilityIgnoresInvertColors />
                 </View>
-                <Text style={styles.canvasButtonText}>
-                  {sent?.status === 'failed' ? 'Try sending in Canvas again' : 'Send in Canvas'}
+                <Text numberOfLines={1} style={styles.canvasButtonText}>
+                  {sent?.status === 'failed' ? 'Send again' : 'Send in Canvas'}
                 </Text>
               </Pressable>
-              {!canvasConnected && (
-                <Text style={styles.fieldNote}>
-                  Connect the Rise Chrome extension in Settings → Canvas to send from here.
-                </Text>
-              )}
-            </>
+            )}
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={copied ? 'Copied!' : 'Copy email'}
+              onPress={() => void copyEmail()}
+              style={({ pressed }) => [styles.actionButton, styles.copyButton, pressed && styles.pressed]}
+            >
+              <CopyIcon width={18} height={18} />
+              <Text numberOfLines={1} style={[styles.primaryButtonText, styles.actionText]}>
+                {copied ? 'Copied!' : 'Copy email'}
+              </Text>
+            </Pressable>
+          </View>
+
+          {(!sent || sent.status === 'failed') && !canvasConnected && (
+            <Text style={styles.fieldNote}>
+              Connect the Rise Chrome extension in Settings → Canvas to send from here.
+            </Text>
           )}
 
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void copyEmail()}
-            style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-          >
-            <Text style={styles.primaryButtonText}>{copied ? 'Copied!' : 'Copy email'}</Text>
-          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ disabled: generating }}

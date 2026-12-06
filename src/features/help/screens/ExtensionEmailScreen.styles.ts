@@ -98,32 +98,50 @@ export const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.deepOlive,
   },
-  // "Send in Canvas", in Canvas's color with its logo.
-  canvasButton: {
+  // "Send in Canvas" and "Copy email" side by side.
+  actionRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+  },
+  actionButton: {
+    flex: 1,
     height: 50,
-    marginTop: 18,
     borderRadius: 14,
-    backgroundColor: canvasColors.brandOrange,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
+    gap: 8,
+    paddingHorizontal: 10,
+  },
+  // In Canvas's color with its logo, since it sends in Canvas.
+  canvasButton: {
+    backgroundColor: canvasColors.brandOrange,
+  },
+  copyButton: {
+    backgroundColor: colors.butterYellow,
+  },
+  // Same size as "Send in Canvas", so the two match.
+  actionText: {
+    flexShrink: 1,
+    fontSize: 14,
   },
   canvasLogoCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.softWhite,
   },
   canvasLogo: {
-    width: 18,
-    height: 18,
+    width: 16,
+    height: 16,
   },
   canvasButtonText: {
+    flexShrink: 1,
     fontFamily: fonts.heading.bold,
-    fontSize: 15,
+    fontSize: 14,
     color: colors.softWhite,
   },
   sendStatus: {
@@ -136,9 +154,10 @@ export const styles = StyleSheet.create({
   sendStatusFailed: {
     color: statusColors.urgentRed,
   },
+  // Right under the buttons, with the 44pt tap height doing the spacing.
   secondaryButton: {
     minHeight: 44,
-    marginTop: 8,
+    marginTop: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },
