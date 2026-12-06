@@ -1372,7 +1372,7 @@ async function claimCanvasMessages(supabase: SupabaseClient, userId: string) {
     .update({ status: 'sending', claimed_at: now.toISOString() })
     .eq('user_id', userId)
     .or(`status.eq.waiting,and(status.eq.sending,claimed_at.lt."${stale}")`)
-    .select('id, subject, body, courses(canvas_course_id, syllabi(professor_name))');
+    .select('id, subject, body, course_id, courses(canvas_course_id)');
 
   if (error) throw error;
 
@@ -1380,27 +1380,39 @@ async function claimCanvasMessages(supabase: SupabaseClient, userId: string) {
     id: string;
     subject: string;
     body: string;
-    courses: {
-      canvas_course_id: string | null;
-      syllabi: { professor_name: string | null } | { professor_name: string | null }[] | null;
-    } | null;
+    course_id: string;
+    courses: { canvas_course_id: string | null } | null;
   };
 
-  return jsonResponse({
-    messages: ((data ?? []) as unknown as Row[])
-      .filter((row) => row.courses?.canvas_course_id)
-      .map((row) => {
-        const syllabus = Array.isArray(row.courses!.syllabi) ? row.courses!.syllabi[0] : row.courses!.syllabi;
+  const rows = ((data ?? []) as unknown as Row[]).filter((row) => row.courses?.canvas_course_id);
 
-        return {
-          id: row.id,
-          canvasCourseId: row.courses!.canvas_course_id,
-          // Picks the right teacher when a class has more than one.
-          professorName: syllabus?.professor_name ?? null,
-          subject: row.subject,
-          body: row.body,
-        };
-      }),
+  // The syllabus's professor picks the right teacher when a class has more
+  // than one. It's looked up on its own and is optional: without it the
+  // message goes to the class's teacher, so sending never depends on it.
+  const professors = new Map<string, string>();
+  if (rows.length > 0) {
+    const { data: syllabi, error: syllabusError } = await supabase
+      .from('syllabi')
+      .select('course_id, professor_name')
+      .in('course_id', [...new Set(rows.map((row) => row.course_id))]);
+
+    if (syllabusError) {
+      console.error('claimCanvasMessages: no professor names, sending to the class teacher:', syllabusError.message);
+    }
+
+    for (const syllabus of syllabi ?? []) {
+      if (syllabus.professor_name) professors.set(syllabus.course_id, syllabus.professor_name);
+    }
+  }
+
+  return jsonResponse({
+    messages: rows.map((row) => ({
+      id: row.id,
+      canvasCourseId: row.courses!.canvas_course_id,
+      professorName: professors.get(row.course_id) ?? null,
+      subject: row.subject,
+      body: row.body,
+    })),
   });
 }
 
