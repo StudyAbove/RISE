@@ -129,7 +129,9 @@ describe('OfficeHoursScreen (#74)', () => {
         location: 'https://csulb.zoom.us/j/1',
       }),
     );
-    expect(await screen.findByText('Added to your calendar: Tomorrow · 1:30 – 1:45 PM.')).toBeTruthy();
+    // The button turns green and says what it's for.
+    expect(await screen.findByText('Added for Tue, Dec 1 at 1:30 PM')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add to calendar' })).toBeNull();
   });
 
   it('keeps Add to calendar off until a time is chosen', async () => {
@@ -246,5 +248,35 @@ describe('OfficeHoursScreen (#74)', () => {
 
     expect(screen.getByText('Office hours with Neal Terrell')).toBeTruthy();
     expect(screen.queryByText(/doesn’t have this class’s syllabus yet/)).toBeNull();
+  });
+
+  it('sends booking-required hours to the booking page, then adds them once booked', async () => {
+    mockFetchOfficeHours.mockResolvedValue({
+      professorName: 'Fahd Albinali',
+      professorEmail: null,
+      slots: [
+        { dayOfWeek: 1, start: '09:00', end: '09:30', location: 'ECS-211', bookingLink: null, requiredBooking: false },
+        {
+          dayOfWeek: 2,
+          start: '11:00',
+          end: '12:30',
+          location: 'ECS-211',
+          bookingLink: 'https://calendar.app.google/abc',
+          requiredBooking: true,
+        },
+      ],
+    });
+
+    await render(<OfficeHoursScreen />);
+    await chooseClass();
+
+    await fireEvent.press(
+      await screen.findByRole('radio', { name: 'Tuesday, December 1, 11:00 – 11:15 AM, needs booking' }),
+    );
+    await fireEvent.press(screen.getByRole('link', { name: 'Book on their scheduling page' }));
+    expect(Linking.openURL).toHaveBeenCalledWith('https://calendar.app.google/abc');
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Booked it? Add to calendar' }));
+    expect(await screen.findByText('Added for Tue, Dec 1 at 11:00 AM')).toBeTruthy();
   });
 });

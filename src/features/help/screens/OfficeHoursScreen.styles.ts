@@ -131,6 +131,15 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // After adding: green, with a check and when it's for.
+  addedButton: {
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: colors.eucalyptus,
+  },
+  addedText: {
+    color: colors.softWhite,
+  },
   primaryButtonText: {
     fontFamily: fonts.heading.bold,
     fontSize: 15,

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import * as Clipboard from 'expo-clipboard';
 import { addDays, format } from 'date-fns';
 
@@ -21,7 +22,6 @@ import {
   buildAppointmentEmail,
   formatDayHeading,
   formatRange,
-  formatSuggestion,
   getBookingMode,
   getBusyTimes,
   getEventNotes,
@@ -30,6 +30,7 @@ import {
   groupByDay,
   pageOfficeHoursDays,
   suggestTimes,
+  type Suggestion,
 } from '../utils/officeHours';
 import { styles } from './OfficeHoursScreen.styles';
 
@@ -43,6 +44,19 @@ type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 function courseLabel(course: CanvasCourse) {
   return course.code ?? course.name;
+}
+
+function CheckIcon() {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" accessible={false}>
+      <Path d="M20 6L9 17L4 12" stroke={colors.softWhite} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+/** "Tue, Dec 8 at 1:00 PM", for the added button. */
+function addedFor(time: Suggestion) {
+  return format(time.start, "EEE, MMM d 'at' h:mm a");
 }
 
 /** Opens a link from the syllabus. Ignores anything that isn't a web link. */
@@ -73,6 +87,8 @@ export function OfficeHoursScreen() {
   const [chosen, setChosen] = useState<number | null>(null);
   const [nextWeekOpen, setNextWeekOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  // The time just added to the calendar, so the button can say so.
+  const [added, setAdded] = useState<Suggestion | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [linkPopupOpen, setLinkPopupOpen] = useState(false);
 
@@ -176,6 +192,7 @@ export function OfficeHoursScreen() {
     setCourseId(id);
     setInfo(null);
     setChosen(null);
+    setAdded(null);
     setNextWeekOpen(false);
     setEmail(null);
     setMessage(null);
@@ -183,6 +200,7 @@ export function OfficeHoursScreen() {
 
   const chooseTime = (start: Date) => {
     setChosen(start.getTime());
+    setAdded(null);
     setEmail(null);
     setMessage(null);
   };
@@ -204,11 +222,13 @@ export function OfficeHoursScreen() {
         description: getEventNotes(mode.slots, chosenTime.start, info?.professorName ?? null),
       });
 
+      // The button turns green and says when; only a partial sync needs words.
       setMessage(
         result.status === 'partial' || result.status === 'failed'
           ? 'Added to your RISE calendar, but it couldn’t be copied to every connected calendar.'
-          : `Added to your calendar: ${formatSuggestion(chosenTime, now)}.`,
+          : null,
       );
+      setAdded(chosenTime);
       // That time is taken now, so suggest around it.
       setEvents((current) => [...current, result.event]);
       setChosen(null);
@@ -363,19 +383,48 @@ export function OfficeHoursScreen() {
               accent={accent}
             />
           )}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !chosenTime || saving }}
-            disabled={!chosenTime || saving}
-            onPress={addToCalendar}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              (!chosenTime || saving) && styles.disabled,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.primaryButtonText}>{saving ? 'Adding…' : 'Add to calendar'}</Text>
-          </Pressable>
+          {added && !chosenTime ? (
+            // Added: the button turns green and says what it was booked for.
+            <View accessible accessibilityRole="text" style={[styles.primaryButton, styles.addedButton]}>
+              <CheckIcon />
+              <Text style={[styles.primaryButtonText, styles.addedText]}>Added for {addedFor(added)}</Text>
+            </View>
+          ) : chosenTime?.bookingLink ? (
+            // This session needs booking on the professor's page first.
+            <>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityHint="Opens your professor's scheduling page to book this time"
+                onPress={() => openLink(chosenTime.bookingLink!)}
+                style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+              >
+                <Text style={styles.primaryButtonText}>Book on their scheduling page</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: saving }}
+                disabled={saving}
+                onPress={addToCalendar}
+                style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+              >
+                <Text style={styles.secondaryButtonText}>{saving ? 'Adding…' : 'Booked it? Add to calendar'}</Text>
+              </Pressable>
+            </>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !chosenTime || saving }}
+              disabled={!chosenTime || saving}
+              onPress={addToCalendar}
+              style={({ pressed }) => [
+                styles.primaryButton,
+                (!chosenTime || saving) && styles.disabled,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.primaryButtonText}>{saving ? 'Adding…' : 'Add to calendar'}</Text>
+            </Pressable>
+          )}
         </View>
       )}
 
