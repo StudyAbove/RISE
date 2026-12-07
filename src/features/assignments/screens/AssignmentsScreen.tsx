@@ -26,6 +26,10 @@ import { AssignmentCard } from '../components/AssignmentCard';
 import { SectionHeader } from '../components/SectionHeader';
 import { SwipeAction } from '../components/SwipeAction';
 import { getAssignmentListSections } from '../utils/assignmentListSections';
+import {
+  AssignmentClassFilter,
+  assignmentClassKey,
+} from '../components/AssignmentClassFilter';
 
 type LoadStatus = 'loading' | 'ready' | 'signedOut' | 'error';
 
@@ -38,6 +42,18 @@ export function AssignmentsScreen() {
   const [reloadCount, setReloadCount] = useState(0);
   const [showPast, setShowPast] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [selectedClassKeys, setSelectedClassKeys] =
+  useState<string[] | null>(null);
+
+  const filteredAssignments = useMemo(
+   () =>
+      selectedClassKeys === null
+       ? assignments
+       : assignments.filter((assignment) =>
+            selectedClassKeys.includes(assignmentClassKey(assignment)),
+          ),
+    [assignments, selectedClassKeys],
+  );
 
   // A pull-to-refresh keeps the list on screen while it reloads.
   const isPullRefresh = useRef(false);
@@ -47,8 +63,8 @@ export function AssignmentsScreen() {
   // Unfinished work enters Past after 2 days overdue.
   // Both remain in Past for 14 days before being hidden from List.
   const { currentAssignments, pastAssignments } = useMemo(
-    () => getAssignmentListSections(assignments, date),
-    [assignments, date],
+    () => getAssignmentListSections(filteredAssignments, date),
+    [filteredAssignments, date],
   );
 
   // Reload when the student opens this tab, pulls down, or taps Try again.
@@ -181,6 +197,13 @@ export function AssignmentsScreen() {
       />
 
       <View style={styles.list}>
+       {status === 'ready' && assignments.length > 0 && (
+         <AssignmentClassFilter
+           assignments={assignments}
+          selectedKeys={selectedClassKeys}
+           onChange={setSelectedClassKeys}
+           />
+       )}
         {status === 'loading' && (
           <View style={styles.statusCard}>
             <ActivityIndicator color={colors.deepOlive} />
@@ -238,7 +261,11 @@ export function AssignmentsScreen() {
           assignments.length > 0 &&
           currentAssignments.length === 0 && (
             <View style={styles.statusCard}>
-              <Text style={styles.statusText}>You’re all caught up!</Text>
+              <Text style={styles.statusText}>
+                 {selectedClassKeys === null
+                    ? 'You’re all caught up!'
+                    : 'No current assignments for the selected classes.'}
+              </Text>
             </View>
           )}
 
