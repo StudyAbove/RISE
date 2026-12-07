@@ -24,10 +24,10 @@ describe('ConnectClassesScreen', () => {
     jest.clearAllMocks();
   });
 
-  it('copies the extension link, then continues to the calendar step', async () => {
+  it('copies the extension link, then continues to the connection code', async () => {
     await render(<ConnectClassesScreen />);
 
-    expect(screen.getByLabelText('Step 4 of 6')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Step 4 of 7')).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Copy the Link' }));
 
@@ -48,7 +48,8 @@ describe('ConnectClassesScreen', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Continue' }));
 
-    expect(mockNavigate).toHaveBeenCalledWith('ConnectCalendar');
+    // Next is the code to connect the extension.
+    expect(mockNavigate).toHaveBeenCalledWith('ConnectExtension');
   });
 
   it('lets the student skip connecting their classes', async () => {

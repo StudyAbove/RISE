@@ -29,6 +29,7 @@ import LoginScreen from '../../auth/screens/LoginScreen';
 import WelcomeScreen from '../../auth/screens/WelcomeScreen';
 import { ConnectCalendarScreen } from '../../onboarding/screens/ConnectCalendarScreen';
 import { ConnectClassesScreen } from '../../onboarding/screens/ConnectClassesScreen';
+import { ConnectExtensionScreen } from '../../onboarding/screens/ConnectExtensionScreen';
 import { OnboardingCompleteScreen } from '../../onboarding/screens/OnboardingCompleteScreen';
 import { FocusSessionScreen } from '../../studySessions/screens/FocusSessionScreen';
 
@@ -682,6 +683,13 @@ export function RootNavigator({
               name="ConnectClasses"
               component={
                 ConnectClassesScreen
+              }
+            />
+
+            <Stack.Screen
+              name="ConnectExtension"
+              component={
+                ConnectExtensionScreen
               }
             />
 

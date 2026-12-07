@@ -25,6 +25,7 @@ export type RootStackParamList = {
   CheckInbox: { email: string };
   Login: undefined;
   ConnectClasses: undefined;
+  ConnectExtension: undefined;
   ConnectCalendar: undefined;
   OnboardingComplete: { calendarConnected: boolean };
   MainTabs: NavigatorScreenParams<MainTabParamList>;

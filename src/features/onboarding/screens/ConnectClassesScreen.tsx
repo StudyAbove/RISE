@@ -74,9 +74,10 @@ export function ConnectClassesScreen() {
         ))}
       </View>
 
+      {/* After copying the link, Continue shows the code to connect it. */}
       <OnboardingButton
         label={isLinkCopied ? 'Continue' : 'Copy the Link'}
-        onPress={isLinkCopied ? goToCalendarStep : handleCopyLink}
+        onPress={isLinkCopied ? () => navigation.navigate('ConnectExtension') : handleCopyLink}
         style={styles.button}
       />
 

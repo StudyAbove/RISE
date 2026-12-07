@@ -29,7 +29,7 @@ describe('CheckInboxScreen', () => {
 
     expect(screen.getByText('Check your inbox')).toBeOnTheScreen();
     expect(screen.getByDisplayValue('student@csulb.edu')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Step 2 of 6')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Step 2 of 7')).toBeOnTheScreen();
   });
 
   it('opens the Mail app from the arrow button', async () => {
