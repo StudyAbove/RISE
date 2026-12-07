@@ -124,6 +124,31 @@ const RiseCanvasApi = (() => {
     return response.json();
   }
 
+  /**
+   * A download link for a Canvas file that works without cookies. A link with
+   * no access key (verifier) only works with the Canvas session, and from the
+   * extension Canvas sends it to the school's sign-in page instead, which
+   * Chrome reports as a CORS error. For those, ask the API for a signed link;
+   * if the student can't open the file, Canvas says so instead of redirecting.
+   */
+  async function canvasFileDownloadUrl(origin, file, urlValue) {
+    const url = new URL(urlValue, origin);
+    if (url.searchParams.has('verifier') || url.origin !== origin || file?.id == null) return url;
+    // Canvas answers 401 for a file this student can't open; that is about the
+    // file, not a signed-out session, so it mustn't stop a whole scan.
+    const { public_url: publicUrl } = await getCanvasObject(
+      origin,
+      `/api/v1/files/${encodeURIComponent(file.id)}/public_url`,
+      'file download link',
+    ).catch((error) => {
+      throw error instanceof CanvasSignedOutError
+        ? new Error('Canvas would not share this file with your account.')
+        : error;
+    });
+    if (!publicUrl) throw new Error('Canvas did not provide a download link for this file.');
+    return new URL(publicUrl, origin);
+  }
+
   function syllabusFileName(file) {
     return String(file.display_name || file.filename || file.name || '');
   }
@@ -152,7 +177,7 @@ const RiseCanvasApi = (() => {
     const fileName = displayName.toLowerCase().endsWith(`.${extension}`) ? displayName : `${displayName}.${extension}`;
     const urlValue = file.url || file.download_url;
     if (!urlValue) throw new Error('Canvas did not provide a syllabus download link.');
-    const url = new URL(urlValue, origin);
+    const url = await canvasFileDownloadUrl(origin, file, urlValue);
     if (url.protocol !== 'https:') throw new Error('Canvas returned an insecure syllabus link.');
     const response = await fetch(url.href, {
       credentials: url.origin === origin ? 'include' : 'omit',
@@ -262,6 +287,12 @@ const RiseCanvasApi = (() => {
     let syllabusTabText = '';
     if (course) {
       addCanvasFileLinks(course.syllabus_body, false, syllabusTabFileIds);
+      // A document can also be embedded as a preview (iframe or a
+      // data-api-endpoint) rather than linked, so take every file reference.
+      for (const reference of String(course.syllabus_body || '').matchAll(/\/files\/(\d+)/g)) {
+        syllabusTabFileIds.add(reference[1]);
+        linkedRelevantFileIds.add(reference[1]);
+      }
       const text = htmlToTextWithLinks(course.syllabus_body || '', MAX_SYLLABUS_LENGTH, origin);
       syllabusTabText = text.trim();
       if (text.trim()) {
@@ -377,13 +408,18 @@ const RiseCanvasApi = (() => {
     for (const file of syllabusFiles || []) {
       if (file?.id != null) filesById.set(String(file.id), file);
     }
+    // Files from the Syllabus page are looked up first so other syllabus
+    // files can't use up the lookups when Canvas hides the Files list.
     const missingFileIds = [...new Set([
+      ...syllabusTabFileIds,
       ...syllabusNamedFileIds,
       ...syllabusPageSyllabusFileIds,
       ...linkedRelevantFileIds,
-    ])].filter((id) => !filesById.has(id)).slice(0, 3);
+    ])].filter((id) => !filesById.has(id)).slice(0, 3 + Math.min(syllabusTabFileIds.size, 5));
+    // Look files up by ID alone: the Syllabus page can link a file the
+    // instructor keeps in another course, which this course's files can't find.
     const linkedFileResults = await Promise.all(missingFileIds.map((fileId) =>
-      readOptional(getCanvasObject(origin, `${coursePath}/files/${encodeURIComponent(fileId)}`, 'syllabus-linked file')),
+      readOptional(getCanvasObject(origin, `/api/v1/files/${encodeURIComponent(fileId)}`, 'syllabus-linked file')),
     ));
     for (const file of linkedFileResults) {
       if (file?.id != null) filesById.set(String(file.id), file);
@@ -393,7 +429,7 @@ const RiseCanvasApi = (() => {
      * syllabus sources or named like course information are candidates. This
      * avoids downloading unrelated PDFs throughout the course.
      */
-    const candidateFiles = [...filesById.values()]
+    const courseInfoFiles = [...filesById.values()]
       .filter((file) => supportedCourseInfoFile(file)
         && (linkedRelevantFileIds.has(String(file.id)) || COURSE_INFO_FILE_NAME.test(syllabusFileName(file))))
       // A syllabus-named file nothing links to can be hidden or out of date;
@@ -407,6 +443,10 @@ const RiseCanvasApi = (() => {
         || Number(syllabusNamedFileIds.has(String(b.id)) || syllabusPageSyllabusFileIds.has(String(b.id)) || /syllabus/i.test(syllabusFileName(b)))
           - Number(syllabusNamedFileIds.has(String(a.id)) || syllabusPageSyllabusFileIds.has(String(a.id)) || /syllabus/i.test(syllabusFileName(a)))
         || Number(linkedRelevantFileIds.has(String(b.id))) - Number(linkedRelevantFileIds.has(String(a.id))));
+    // A document on the Syllabus page is the syllabus: send only it, so an
+    // older or hidden syllabus elsewhere in the course can't be picked instead.
+    const syllabusTabDocuments = courseInfoFiles.filter((file) => syllabusTabFileIds.has(String(file.id)));
+    const candidateFiles = syllabusTabDocuments.length ? syllabusTabDocuments : courseInfoFiles;
     if (candidateFiles.length > MAX_SYLLABUS_DOCUMENT_COUNT) {
       scanWarnings.push(`Only the ${MAX_SYLLABUS_DOCUMENT_COUNT} most relevant linked syllabus documents were scanned.`);
     }
@@ -737,12 +777,12 @@ const RiseCanvasApi = (() => {
       return null;
     }
 
-    const url = new URL(file.url, origin);
+    const url = await canvasFileDownloadUrl(origin, file, file.url);
     if (url.protocol !== 'https:') return null;
 
-    // Canvas file links carry their own access key and redirect to Canvas's
-    // file storage on another domain, which refuses requests sent with cookies.
-    // Try without them first, then with them for links that need the session.
+    // Signed links redirect to Canvas's file storage on another domain, which
+    // refuses requests sent with cookies. Try without them first, then with
+    // them for links that need the session.
     let response = await fetch(url.href, { credentials: 'omit' }).catch(() => null);
     if (!response?.ok && url.origin === origin) {
       response = await fetch(url.href, { credentials: 'include' });

@@ -513,8 +513,6 @@ const RiseModal = (() => {
     const aiButton = overlay.querySelector('[data-action="ai"]');
     // AI Extract works unless the student turned AI off in the app.
     let aiAllowed = true;
-    let prefetchStarted = false;
-    let prefetchPromise;
 
     // Faded and unclickable when AI is turned off in the app.
     function showAiOff() {
@@ -535,22 +533,17 @@ const RiseModal = (() => {
       })
       .catch(() => {});
 
-    function prefetchSelectedCourses() {
-      if (!aiAllowed || prefetchStarted || !courses.length) return prefetchPromise;
-      prefetchStarted = true;
-      const selectedCourses = courses.map(({ courseId, canvasCourseId, code, name }) => ({
-        courseId, canvasCourseId, code, name,
-      }));
-      prefetchPromise = sendToRise({
+    // Start the first class's AI pull as soon as the classes are chosen, so its
+    // review is ready sooner after AI Extract is picked. The other classes
+    // start only once AI Extract is picked (see startSyllabusSourceFlow).
+    // RISE skips this when AI is turned off in the app.
+    if (courses.length) {
+      const { courseId, canvasCourseId, code, name } = courses[0];
+      sendToRise({
         type: 'prefetchSyllabusCourses',
-        courses: selectedCourses,
+        courses: [{ courseId, canvasCourseId, code, name }],
       }).catch(() => null);
-      return prefetchPromise;
     }
-    // Use the decision screen time to warm every selected class; keyboard
-    // users get the same prefetch when AI Extract receives focus.
-    aiButton.addEventListener('pointerenter', prefetchSelectedCourses, { once: true });
-    aiButton.addEventListener('focus', prefetchSelectedCourses, { once: true });
 
     async function beginFlow(mode, button) {
       const manualButton = overlay.querySelector('[data-action="manual"]');
@@ -561,7 +554,6 @@ const RiseModal = (() => {
       const errorText = overlay.querySelector('[data-slot="method-error"]');
       errorText.hidden = true;
       try {
-        if (mode !== 'manual') await prefetchSelectedCourses();
         await sendToRise({
           type: 'startSyllabusSourceFlow',
           mode,
