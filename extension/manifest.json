@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Rise Canvas Sync",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Sync your Canvas courses and assignments into the Rise planner.",
   "icons": {
     "16": "images/icon-16.png",

@@ -790,6 +790,7 @@ async function extractSyllabusText(supabase: SupabaseClient, userId: string, bod
 
 /** Scans only the selected course's Canvas pages and relevant course files. */
 async function extractSyllabusSources(supabase: SupabaseClient, userId: string, form: FormData) {
+  const startedAt = Date.now();
   const courseId = form.get('courseId');
   const canvasCourseId = form.get('canvasCourseId');
   const sourcesValue = form.get('sources');
@@ -933,7 +934,11 @@ async function extractSyllabusSources(supabase: SupabaseClient, userId: string, 
     return jsonResponse({ error: 'No readable syllabus-related pages or files were found in this class.' }, 404);
   }
 
+  const preparedAt = Date.now();
   const syllabusInfo = await extractSyllabusBundle(course.name, validatedTextSources, validatedDocuments);
+  console.log(`[syllabus-scan] prepare_ms=${preparedAt - startedAt} total_ms=${Date.now() - startedAt}`
+    + ` pages=${validatedTextSources.length} page_chars=${totalTextLength}`
+    + ` documents=${validatedDocuments.length} document_bytes=${documentBytes}`);
   const primary = allMetadata.find((source) => source.id === syllabusInfo.primary_source_id);
   const { primary_source_id: _primarySourceId, ...fields } = syllabusInfo;
   return jsonResponse({
