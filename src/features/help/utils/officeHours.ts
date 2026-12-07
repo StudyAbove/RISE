@@ -43,11 +43,15 @@ export function getBookingMode(info: OfficeHoursInfo | null): BookingMode {
   const walkIn = slots.filter((slot) => hasTimes(slot) && !slot.requiredBooking);
   const required = slots.filter((slot) => slot.requiredBooking);
 
+  // A class with a booking page books every office hours time there, even
+  // ones the syllabus lists as walk-in (e.g. CECS 491B). The page knows
+  // which times are open, so RISE sends the student there.
+  const bookingPage = required.find((slot) => slot.bookingLink)?.bookingLink;
+  if (bookingPage) return { kind: 'link', link: bookingPage };
+
   // Set hours anyone can come to take priority over "or by appointment".
   if (walkIn.length > 0) return { kind: 'times', slots: walkIn };
 
-  const link = required.find((slot) => slot.bookingLink)?.bookingLink;
-  if (link) return { kind: 'link', link };
   if (required.length > 0) return { kind: 'email' };
 
   return { kind: 'none' };
@@ -63,37 +67,37 @@ export function formatSlot(slot: OfficeHoursSlot): string {
   return `${DAY_NAMES[slot.dayOfWeek!]} ${formatRange(atTime(today, slot.start!), atTime(today, slot.end!))}`;
 }
 
-// Monday first, Sunday last, like the rest of the app.
-const weekOrder = (dayOfWeek: number) => (dayOfWeek + 6) % 7;
-
 /**
- * The syllabus's office hours for the card, one line a day from Monday to
- * Sunday, earliest first: "Tue 9:00 – 9:30 AM · 1:00 – 2:00 PM". Entries
- * with no set time come last as "By appointment".
+ * The syllabus's office hours by weekday, Monday first, for the week strip:
+ * Monday to Thursday always, and Friday or the weekend only when they have
+ * hours, since most professors don't hold them then (#74).
  */
-export function formatOfficeHoursList(slots: OfficeHoursSlot[]): string[] {
-  const timed = slots
-    .filter(hasTimes)
-    .sort((a, b) => weekOrder(a.dayOfWeek!) - weekOrder(b.dayOfWeek!) || a.start!.localeCompare(b.start!));
+export function getOfficeHoursWeek(slots: OfficeHoursSlot[]): { dayOfWeek: number; name: string; sessions: string[] }[] {
+  const timed = slots.filter(hasTimes);
+  const days = [1, 2, 3, 4, 5, 6, 0].filter(
+    (dayOfWeek) => (dayOfWeek >= 1 && dayOfWeek <= 4) || timed.some((slot) => slot.dayOfWeek === dayOfWeek),
+  );
 
-  const lines: { dayOfWeek: number; times: string[] }[] = [];
-  const today = new Date();
+  return days.map((dayOfWeek) => ({
+    dayOfWeek,
+    name: DAY_NAMES[dayOfWeek],
+    sessions: [
+      ...new Set(
+        timed
+          .filter((slot) => slot.dayOfWeek === dayOfWeek)
+          .sort((a, b) => a.start!.localeCompare(b.start!))
+          .map((slot) => formatRange(atTime(new Date(), slot.start!), atTime(new Date(), slot.end!))),
+      ),
+    ],
+  }));
+}
 
-  for (const slot of timed) {
-    const time = formatRange(atTime(today, slot.start!), atTime(today, slot.end!));
-    const last = lines[lines.length - 1];
-
-    if (last?.dayOfWeek === slot.dayOfWeek) {
-      if (!last.times.includes(time)) last.times.push(time);
-    } else {
-      lines.push({ dayOfWeek: slot.dayOfWeek!, times: [time] });
-    }
-  }
-
-  return [
-    ...lines.map(({ dayOfWeek, times }) => `${DAY_NAMES[dayOfWeek]} ${times.join(' · ')}`),
-    ...(slots.some((slot) => !hasTimes(slot)) ? ['By appointment'] : []),
-  ];
+/** What a syllabus link is for, as a button label. */
+export function getLinkLabel(link: string): string {
+  if (/zoom\.(us|com)/i.test(link)) return 'Join on Zoom';
+  if (/teams\.microsoft|meet\.google/i.test(link)) return 'Join the meeting';
+  if (/appointments|calendar\.app\.google|calendly|booking|schedul/i.test(link)) return 'Open booking page';
+  return 'Open link';
 }
 
 /** "1:00 – 1:30 PM", or "11:30 AM – 12:00 PM" across noon. */
@@ -166,6 +170,121 @@ export function suggestTimes(
   }
 
   return suggestions;
+}
+
+/** How many weeks the office hours calendar scrolls through. */
+const CALENDAR_WEEKS = 3;
+
+/** Time shown before and after a day's office hours, in hours. */
+const CALENDAR_PADDING_HOURS = 1;
+
+/** Less around a day with several sessions, which is already a long view. */
+const CALENDAR_PADDING_HOURS_SEVERAL = 0.5;
+
+export type CalendarEventBlock = { id: string; title: string; start: Date; end: Date };
+
+/** One office hours day in the calendar picker (#74). */
+export type OfficeHoursDay = {
+  day: Date;
+  /** The office hours sessions that day. */
+  sessions: { start: Date; end: Date }[];
+  /** Free times to pick, on the hour and half hour. */
+  times: Suggestion[];
+  /** The student's own timed events, to show around the sessions. */
+  events: CalendarEventBlock[];
+};
+
+/** One swipe of the calendar: one office hours day. */
+export type OfficeHoursPage = {
+  days: OfficeHoursDay[];
+  /** The hours shown, e.g. 11 to 14.5 for an hour around 12:15–1:15. */
+  startHour: number;
+  endHour: number;
+};
+
+/**
+ * Every office hours day in the next three weeks, with its free times and
+ * the student's events around it, for the calendar picker (#74).
+ */
+export function buildOfficeHoursDays(
+  slots: OfficeHoursSlot[],
+  events: CalendarEvent[],
+  now: Date,
+): OfficeHoursDay[] {
+  const busy = getBusyTimes(events);
+  const days: OfficeHoursDay[] = [];
+
+  for (let offset = 0; offset < CALENDAR_WEEKS * WEEK_DAYS; offset++) {
+    const day = addDays(startOfDay(now), offset);
+    const todays = slots.filter((slot) => hasTimes(slot) && slot.dayOfWeek === day.getDay());
+    if (todays.length === 0) continue;
+
+    const sessions = todays
+      .map((slot) => ({ start: atTime(day, slot.start!), end: atTime(day, slot.end!) }))
+      .sort((a, b) => a.start.getTime() - b.start.getTime());
+
+    // Free 15-minute slots with an hour's notice.
+    const times = suggestTimesOnDay(sessions, busy, now);
+
+    days.push({
+      day,
+      sessions,
+      times,
+      events: events
+        .filter((event) => event.eventType !== 'assignment' && !event.assignmentId)
+        .map((event) => ({ id: event.id, title: event.title, start: new Date(event.startAt), end: new Date(event.endAt) }))
+        .filter(({ start, end }) => {
+          const hours = (end.getTime() - start.getTime()) / 3_600_000;
+          return hours > 0 && hours < 20 && start < addDays(day, 1) && end > day;
+        }),
+    });
+  }
+
+  return days;
+}
+
+/** Free times inside one day's sessions. */
+function suggestTimesOnDay(
+  sessions: { start: Date; end: Date }[],
+  busy: { start: Date; end: Date }[],
+  now: Date,
+): Suggestion[] {
+  const earliest = addMinutes(now, MIN_NOTICE_MINUTES);
+  const times: Suggestion[] = [];
+
+  for (const session of sessions) {
+    // Every 15 minutes, so a 1:00–2:00 session offers 1:00, 1:15, 1:30 and 1:45.
+    for (let start = session.start; addMinutes(start, MEETING_MINUTES) <= session.end; start = addMinutes(start, MEETING_MINUTES)) {
+      const end = addMinutes(start, MEETING_MINUTES);
+      const free = !busy.some((block) => block.start < end && block.end > start);
+      if (start >= earliest && free) times.push({ start, end });
+    }
+  }
+
+  return times;
+}
+
+/**
+ * Pages to swipe through, one office hours day each, showing only the hours
+ * around that day's sessions.
+ */
+export function pageOfficeHoursDays(days: OfficeHoursDay[]): OfficeHoursPage[] {
+  const hourOf = (date: Date) => date.getHours() + date.getMinutes() / 60;
+
+  return days.map((day) => {
+    // An hour around one session; half an hour around several,
+    // e.g. 9:00–9:30 and 1:00–2:00, so the page doesn't get too long.
+    const padding = day.sessions.length > 1 ? CALENDAR_PADDING_HOURS_SEVERAL : CALENDAR_PADDING_HOURS;
+    const first = Math.min(...day.sessions.map((s) => hourOf(s.start)));
+    const last = Math.max(...day.sessions.map((s) => hourOf(s.end)));
+
+    return {
+      days: [day],
+      // On the half hour, e.g. 11:00 to 2:30 for 12:15–1:15.
+      startHour: Math.max(0, Math.floor((first - padding) * 2) / 2),
+      endHour: Math.min(24, Math.ceil((last + padding) * 2) / 2),
+    };
+  });
 }
 
 /** Suggestions grouped by day, in order, for the day headings and their chips. */
