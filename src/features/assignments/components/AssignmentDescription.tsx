@@ -10,23 +10,57 @@ type Props = {
   onExpandedChange: (expanded: boolean) => void;
 };
 
+const PREVIEW_LINES = 5;
+
+/** Emphasize existing headings without rewriting the instructions. */
+function isHeading(line: string): boolean {
+  const text = line.trim();
+
+  return (
+    text.length > 0 &&
+    text.length <= 80 &&
+    (
+      text.endsWith(':') ||
+      /^(overview|instructions|requirements|submission|important|resources|objectives|deliverables|grading| rubric|notes|guidelines)$/i.test(
+        text,
+      )
+    )
+  );
+}
+
 /**
- * Keep the original instructions available without generating a summary.
- * Longer descriptions start at three lines and can expand in place.
+ * Preserve the original wording, order, bullets, and line breaks.
+ * Formatting changes presentation only; no summary is generated.
  */
 export function AssignmentDescription({
   description,
   expanded,
   onExpandedChange,
 }: Props) {
-  const [hasMoreLines, setHasMoreLines] = useState(false);
-  const descriptionText = description?.trim() || 'No description provided';
+  const [measurement, setMeasurement] = useState({
+    text: '',
+    hasMoreLines: false,
+  });
+
+  const descriptionText =
+    description?.trim() || 'No description provided';
+
+  const hasMoreLines =
+    measurement.text === descriptionText && measurement.hasMoreLines;
+
+  function renderInstructions() {
+    return descriptionText.split('\n').map((line, index) => (
+      <Text key={index} style={isHeading(line) ? styles.heading : undefined}>
+        {index > 0 ? '\n' : ''}
+        {line}
+      </Text>
+    ));
+  }
 
   return (
     <View style={styles.container}>
       <View>
-        {/* Measure the full text at the same width as the visible text.
-            This copy is invisible and hidden from screen readers. */}
+        {/* Measure the same formatted text without announcing it twice. */}
         <Text
           style={[styles.description, styles.measurement]}
           accessible={false}
@@ -34,19 +68,30 @@ export function AssignmentDescription({
           importantForAccessibility="no-hide-descendants"
           pointerEvents="none"
           onTextLayout={({ nativeEvent }) => {
-            setHasMoreLines(nativeEvent.lines.length > 3);
+            const nextHasMoreLines =
+              nativeEvent.lines.length > PREVIEW_LINES;
+
+            setMeasurement((previous) =>
+              previous.text === descriptionText &&
+              previous.hasMoreLines === nextHasMoreLines
+                ? previous
+                : {
+                    text: descriptionText,
+                    hasMoreLines: nextHasMoreLines,
+                  },
+            );
           }}
         >
-          {descriptionText}
+          {renderInstructions()}
         </Text>
 
-        {/* Show the full Canvas description without inventing a summary. */}
         <Text
           style={styles.description}
-          numberOfLines={expanded ? undefined : 3}
+          numberOfLines={expanded ? undefined : PREVIEW_LINES}
           ellipsizeMode="tail"
+          selectable={expanded}
         >
-          {descriptionText}
+          {renderInstructions()}
         </Text>
       </View>
 
@@ -66,7 +111,7 @@ export function AssignmentDescription({
           ]}
         >
           <Text style={styles.toggleText}>
-            {expanded ? 'Show less' : 'Read more'}
+            {expanded ? 'Show less' : 'Show more'}
           </Text>
         </Pressable>
       )}
@@ -76,13 +121,19 @@ export function AssignmentDescription({
 
 const styles = StyleSheet.create({
   container: {
-    marginTop: 4,
+    marginTop: 8,
   },
   description: {
-    ...textStyles.caption,
-    fontSize: 13,
-    lineHeight: 20,
-    color: colors.mutedGrayGreen,
+    ...textStyles.body,
+    fontSize: 14,
+    lineHeight: 23,
+    color: colors.deepOlive,
+  },
+  heading: {
+    ...textStyles.sectionTitle,
+    fontSize: 14,
+    lineHeight: 23,
+    color: colors.deepOlive,
   },
   measurement: {
     position: 'absolute',
@@ -96,6 +147,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: 4,
+    marginTop: 4,
   },
   toggleText: {
     ...textStyles.link,
