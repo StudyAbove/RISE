@@ -1,13 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, Text, View } from 'react-native';
 
-import {
-  createExtensionPairingCode,
-  fetchCanvasConnection,
-  type CanvasConnection,
-  type ExtensionPairingCode,
-} from '../../../repositories/canvasRepository';
+import { fetchCanvasConnection, type CanvasConnection } from '../../../repositories/canvasRepository';
+import { usePairingCode } from '../hooks/usePairingCode';
 import { formatLastSynced, formatTimeLeft } from '../utils/formatLastSynced';
+import { formatPairingCode, spellPairingCode } from '../utils/formatPairingCode';
 import { CourseColorList } from './CourseColorList';
 import { styles } from './CanvasSettingsModal.styles';
 
@@ -18,60 +15,33 @@ type CanvasSettingsModalProps = {
   onClose: () => void;
 };
 
-/** "123456" → "123 456", easier to read and type. */
-function formatCode(code: string) {
-  return `${code.slice(0, 3)} ${code.slice(3)}`;
-}
-
 /**
  * Canvas pop-up in Settings, based on Figma's "Canvas Settings". Shows the
  * code the student enters in the Canvas extension, and when Canvas last synced.
  */
 export function CanvasSettingsModal({ visible, onClose }: CanvasSettingsModalProps) {
-  const [pairingCode, setPairingCode] = useState<ExtensionPairingCode | null>(null);
   const [connection, setConnection] = useState<CanvasConnection | null>(null);
-  const [isLoadingCode, setIsLoadingCode] = useState(false);
-  const [codeError, setCodeError] = useState('');
-  const [now, setNow] = useState(() => new Date());
+  // A fresh code every time the pop-up opens.
+  const {
+    pairingCode,
+    isLoading: isLoadingCode,
+    error: codeError,
+    now,
+    isExpired: isCodeExpired,
+    getNewCode,
+  } = usePairingCode(visible);
 
-  const getNewCode = useCallback(async () => {
-    setIsLoadingCode(true);
-    setCodeError('');
-
-    try {
-      setPairingCode(await createExtensionPairingCode());
-    } catch (error) {
-      console.log('Could not create an extension code:', error);
-      setCodeError('Could not get a code. Check your connection and try again.');
-    } finally {
-      setIsLoadingCode(false);
-    }
-  }, []);
-
-  // A fresh code and sync status every time the pop-up opens.
+  // The sync status every time the pop-up opens.
   useEffect(() => {
     if (!visible) {
       return;
     }
-
-    getNewCode();
 
     fetchCanvasConnection()
       .then(setConnection)
       .catch((error) => console.log('Could not load Canvas sync status:', error));
-  }, [visible, getNewCode]);
-
-  // Ticks the countdown once a second while the pop-up is open.
-  useEffect(() => {
-    if (!visible) {
-      return;
-    }
-
-    const interval = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(interval);
   }, [visible]);
 
-  const isCodeExpired = pairingCode !== null && pairingCode.expiresAt <= now;
   const isConnected = connection?.lastSyncedAt != null;
 
   let lastSyncedText = 'Not synced yet';
@@ -129,10 +99,10 @@ export function CanvasSettingsModal({ visible, onClose }: CanvasSettingsModalPro
               ) : (
                 <Text
                   style={styles.code}
-                  accessibilityLabel={`Connection code ${pairingCode.code.split('').join(' ')}`}
+                  accessibilityLabel={`Connection code ${spellPairingCode(pairingCode.code)}`}
                   selectable
                 >
-                  {formatCode(pairingCode.code)}
+                  {formatPairingCode(pairingCode.code)}
                 </Text>
               )}
             </View>

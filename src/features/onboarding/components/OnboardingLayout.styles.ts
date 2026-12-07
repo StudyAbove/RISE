@@ -23,7 +23,12 @@ export const styles = StyleSheet.create({
     flexGrow: 1,
   },
 
+  // Floats over the scroll view, so the card can slide up beneath it.
   header: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',

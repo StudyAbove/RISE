@@ -1,10 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  ImageBackground,
   Keyboard,
-  KeyboardEvent,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -13,12 +10,13 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 
+import { OnboardingLayout } from '../../onboarding/components/OnboardingLayout';
 import { colors, statusColors } from '../../../theme/colors';
 import { fonts } from '../../../theme/typography';
 import { loginWithSchoolEmail } from '../services/authService';
 
-const INPUT_FOCUS_SCROLL_Y = 140;
-const ERROR_SCROLL_EXTRA = 40;
+// Taller than most onboarding pages, so more of the sunrise shows, like Welcome.
+const LOGIN_HEADER_HEIGHT = 245;
 
 type LoginScreenProps = {
   authLinkError?: string;
@@ -33,62 +31,12 @@ export default function LoginScreen({
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
-
-  const scrollViewRef = useRef<ScrollView>(null);
-  const errorRef = useRef('');
-
-  useEffect(() => {
-    errorRef.current = error;
-  }, [error]);
-
   useEffect(() => {
     if (authLinkError) {
       setSuccessMessage('');
       setError(authLinkError);
     }
   }, [authLinkError]);
-
-  useEffect(() => {
-    function handleKeyboardShow(event: KeyboardEvent) {
-      setKeyboardHeight(event.endCoordinates.height);
-
-      setTimeout(() => {
-        const scrollAmount = errorRef.current
-          ? INPUT_FOCUS_SCROLL_Y + ERROR_SCROLL_EXTRA
-          : INPUT_FOCUS_SCROLL_Y;
-
-        scrollViewRef.current?.scrollTo({
-          y: scrollAmount,
-          animated: true,
-        });
-      }, 100);
-    }
-
-    function handleKeyboardHide() {
-      setKeyboardHeight(0);
-
-      scrollViewRef.current?.scrollTo({
-        y: 0,
-        animated: true,
-      });
-    }
-
-    const showSubscription = Keyboard.addListener(
-      'keyboardDidShow',
-      handleKeyboardShow,
-    );
-
-    const hideSubscription = Keyboard.addListener(
-      'keyboardDidHide',
-      handleKeyboardHide,
-    );
-
-    return () => {
-      showSubscription.remove();
-      hideSubscription.remove();
-    };
-  }, []);
 
   async function handleLogin() {
     Keyboard.dismiss();
@@ -155,33 +103,14 @@ export default function LoginScreen({
   }
 
   return (
-    <ScrollView
-      ref={scrollViewRef}
-      style={styles.screen}
-      contentContainerStyle={[
-        styles.scrollContent,
-        {
-          paddingBottom:
-            keyboardHeight > 0 ? keyboardHeight : 0,
-        },
-      ]}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="interactive"
-      showsVerticalScrollIndicator={false}
-      bounces={false}
-    >
+    // The same sunrise and card as Welcome and the rest of onboarding, which
+    // also keeps the email field above the keyboard.
+    <OnboardingLayout headerHeight={LOGIN_HEADER_HEIGHT} showBackButton>
       <TouchableWithoutFeedback
         onPress={handleDismissKeyboard}
         accessible={false}
       >
         <View style={styles.screenContent}>
-          <ImageBackground
-            source={require('../../../../assets/images/auth/rise-auth-header.png')}
-            style={styles.header}
-            imageStyle={styles.headerImage}
-            resizeMode="cover"
-          />
-
           <View style={styles.contentCard}>
             <View>
               <Text style={styles.title}>Welcome Back!</Text>
@@ -278,47 +207,18 @@ export default function LoginScreen({
           </View>
         </View>
       </TouchableWithoutFeedback>
-    </ScrollView>
+    </OnboardingLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.warmCream,
-  },
-
-  scrollContent: {
-    flexGrow: 1,
-  },
-
   screenContent: {
     flexGrow: 1,
-    backgroundColor: colors.warmCream,
   },
 
-  header: {
-    height: 336,
-    width: '100%',
-    overflow: 'hidden',
-  },
-
-  headerImage: {
-    transform: [
-      { scale: 1.06 },
-      { translateY: 14 },
-    ],
-  },
-
+  // Inside the onboarding card, which already adds the padding and corners.
   contentCard: {
     flex: 1,
-    marginTop: -32,
-    backgroundColor: colors.warmCream,
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    paddingHorizontal: 28,
-    paddingTop: 30,
-    paddingBottom: 22,
     justifyContent: 'space-between',
   },
 

@@ -27,11 +27,14 @@ const DEFAULT_HEADER_HEIGHT = 155;
 const INDICATOR_BOTTOM_SPACING = 41;
 
 type OnboardingLayoutProps = {
-  step: number;
+  /** The step in the page dots; leave out for pages before onboarding, e.g. Welcome. */
+  step?: number;
   headerHeight?: number;
   headerAction?: ReactNode;
   /** Shows a back button next to the wordmark that returns to the previous screen. */
   showBackButton?: boolean;
+  /** False for pages that fit and have nothing to type, e.g. Welcome. */
+  scrollable?: boolean;
   children: ReactNode;
 };
 
@@ -44,6 +47,7 @@ export function OnboardingLayout({
   headerHeight = DEFAULT_HEADER_HEIGHT,
   headerAction,
   showBackButton = false,
+  scrollable = true,
   children,
 }: OnboardingLayoutProps) {
   const insets = useSafeAreaInsets();
@@ -77,9 +81,34 @@ export function OnboardingLayout({
         ]}
       />
 
-      {/* Outside the scroll view so the wordmark and Skip stay put while the
-          card scrolls beneath them. */}
+      {/* The card scrolls up over the background in one piece, keeping its
+          rounded top, instead of being cut off below the header (e.g. when
+          the keyboard opens). */}
+      <ScrollView
+        ref={scrollViewRef}
+        style={styles.scrollView}
+        contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + headerHeight }]}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+        scrollEnabled={scrollable}
+      >
+        <View
+          style={[
+            styles.card,
+            { paddingBottom: insets.bottom + INDICATOR_BOTTOM_SPACING },
+          ]}
+        >
+          <View style={styles.content}>{children}</View>
+
+          {step !== undefined ? <PageIndicator step={step} /> : null}
+        </View>
+      </ScrollView>
+
+      {/* On top, so the wordmark and Skip stay put while the card scrolls. */}
       <View
+        pointerEvents="box-none"
         style={[
           styles.header,
           {
@@ -98,27 +127,6 @@ export function OnboardingLayout({
 
         {headerAction}
       </View>
-
-      <ScrollView
-        ref={scrollViewRef}
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
-        showsVerticalScrollIndicator={false}
-        bounces={false}
-      >
-        <View
-          style={[
-            styles.card,
-            { paddingBottom: insets.bottom + INDICATOR_BOTTOM_SPACING },
-          ]}
-        >
-          <View style={styles.content}>{children}</View>
-
-          <PageIndicator step={step} />
-        </View>
-      </ScrollView>
     </View>
   );
 }

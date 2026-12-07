@@ -7,8 +7,10 @@ export const ONBOARDING_STEPS = {
   email: 1,
   checkInbox: 2,
   connectClasses: 4,
-  connectCalendar: 5,
-  allSet: 6,
+  // The code for the Canvas extension, right after copying its link.
+  connectExtension: 5,
+  connectCalendar: 6,
+  allSet: 7,
 } as const;
 
-export const ONBOARDING_STEP_COUNT = 6;
+export const ONBOARDING_STEP_COUNT = 7;
