@@ -9,6 +9,7 @@ import { getCalendarEventsInRange } from '../../../repositories/calendarEventsRe
 import { fetchOfficeHours, type OfficeHoursInfo } from '../../../repositories/officeHoursRepository';
 import { colors } from '../../../theme/colors';
 import { getCourseColor } from '../../../theme/courseColors';
+import { getCourseTitle } from '../../canvas/utils/courseNames';
 import { createCalendarEventWithSync } from '../../calendar/services/calendarEventSyncService';
 import { BookingRequiredModal } from '../components/BookingRequiredModal';
 import { DayPreview } from '../components/DayPreview';
@@ -144,8 +145,15 @@ export function OfficeHoursScreen() {
   const days = useMemo(() => groupByDay(suggestions), [suggestions]);
   const chosenTime = suggestions.find((time) => time.start.getTime() === chosen) ?? null;
 
+  // Each class with its color and full name, like its assignment cards.
   const classOptions = useMemo(
-    () => courses.map((option) => ({ value: option.id, label: courseLabel(option) })),
+    () =>
+      courses.map((option) => ({
+        value: option.id,
+        label: courseLabel(option),
+        description: getCourseTitle(option.name, option.code) ?? undefined,
+        accent: getCourseColor(option.color).color,
+      })),
     [courses],
   );
 

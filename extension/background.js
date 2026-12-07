@@ -6,6 +6,9 @@ importScripts('config.js', 'content/canvasApi.js');
 
 const FUNCTION_PATH = '/functions/v1/canvas-extension';
 const AUTO_SYNC_ALARM = 'rise-auto-sync';
+// How often to check for emails the student approved with "Send in Canvas".
+const CANVAS_MESSAGES_ALARM = 'rise-canvas-messages';
+const CANVAS_MESSAGES_MINUTES = 2;
 
 // How often Rise checks Canvas on its own, and how recent a sync must be for
 // opening Canvas not to start another one.
@@ -156,8 +159,9 @@ function syncFromCanvas(origin) {
       const payload = await RiseCanvasApi.collect(origin);
       const result = await sendSync(payload);
 
-      // Runs after the sync is reported, so reading files never slows it down.
+      // Runs after the sync is reported, so these never slow it down.
       readAttachedFiles(origin, payload).catch(() => {});
+      sendApprovedMessages(origin).catch(() => {});
       return result;
     } finally {
       syncInProgress = null;
@@ -303,6 +307,48 @@ async function readAttachedFiles(origin, payload) {
   }
 }
 
+let sendingMessages = false;
+
+/**
+ * Sends the emails the student approved with "Send in Canvas" in the app
+ * (Ask for an extension) as Canvas messages, and tells Rise how each went.
+ * Only the extension is signed in to Canvas, so the app can't send them.
+ */
+async function sendApprovedMessages(origin) {
+  if (sendingMessages) return;
+  sendingMessages = true;
+
+  try {
+    const token = await getToken();
+    const { messages } = await callRise({ action: 'claimCanvasMessages' }, token);
+
+    for (const message of messages) {
+      let result;
+
+      try {
+        await RiseCanvasApi.sendCanvasMessage(origin, message);
+        result = { id: message.id, sent: true };
+      } catch (error) {
+        console.warn('Rise could not send a Canvas message:', error);
+        result = { id: message.id, sent: false, error: error.message };
+      }
+
+      await callRise({ action: 'canvasMessageResult', ...result }, token).catch(() => {});
+    }
+  } finally {
+    sendingMessages = false;
+  }
+}
+
+/** Checks for approved messages when the student is connected. */
+async function checkApprovedMessages() {
+  const { token, canvasOrigin } = await chrome.storage.local.get(['token', 'canvasOrigin']);
+
+  if (token && canvasOrigin) {
+    await sendApprovedMessages(canvasOrigin).catch(() => {});
+  }
+}
+
 /** Background sync when the student is connected and hasn't synced recently. */
 async function autoSync() {
   const { token, canvasOrigin, lastSync } = await chrome.storage.local.get(['token', 'canvasOrigin', 'lastSync']);
@@ -317,6 +363,7 @@ async function autoSync() {
 
 function scheduleAutoSync() {
   chrome.alarms.create(AUTO_SYNC_ALARM, { periodInMinutes: AUTO_SYNC_MINUTES });
+  chrome.alarms.create(CANVAS_MESSAGES_ALARM, { periodInMinutes: CANVAS_MESSAGES_MINUTES });
 }
 
 async function extractConfirmedSyllabusSource(flow, course, captured, attachment = null) {
@@ -597,6 +644,8 @@ chrome.runtime.onStartup.addListener(() => {
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === AUTO_SYNC_ALARM) {
     autoSync();
+  } else if (alarm.name === CANVAS_MESSAGES_ALARM) {
+    checkApprovedMessages();
   }
 });
 

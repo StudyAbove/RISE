@@ -1,4 +1,4 @@
-import { removeCourseCodeSection, removeCourseSection } from '../utils/courseNames';
+import { getCourseTitle, removeCourseCodeSection, removeCourseSection } from '../utils/courseNames';
 
 describe('removeCourseSection', () => {
   it.each([
@@ -38,5 +38,21 @@ describe('removeCourseCodeSection', () => {
     expect(removeCourseSection("HIST 101 - Summer '26")).toBe('HIST 101');
     // Words that only look like a term stay.
     expect(removeCourseSection('Falls Creek 2026 Lab')).toBe('Falls Creek 2026 Lab');
+  });
+});
+
+describe('getCourseTitle', () => {
+  it('keeps just the class title for the second line', () => {
+    expect(getCourseTitle('CECS 427 7691 Dynamic Networks', 'CECS 427')).toBe('Dynamic Networks');
+    expect(getCourseTitle('CECS 491B 7273 Computer Sci Senior Project', 'CECS 491B Sec03')).toBe(
+      'Computer Sci Senior Project',
+    );
+    expect(getCourseTitle('BIOL 201: Cell Biology', 'BIOL 201')).toBe('Cell Biology');
+    expect(getCourseTitle('Database Fundamentals', 'CECS 323')).toBe('Database Fundamentals');
+  });
+
+  it('leaves it out when the name is just the code', () => {
+    expect(getCourseTitle('CECS 323, Fall 2026', 'CECS 323, Fall 2026')).toBeNull();
+    expect(getCourseTitle('CECS 323', null)).toBe('CECS 323');
   });
 });

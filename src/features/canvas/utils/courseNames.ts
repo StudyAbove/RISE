@@ -44,3 +44,22 @@ export function removeCourseCodeSection(code: string): string {
 
   return cleaned || code.trim();
 }
+
+/**
+ * The class's own title for a second line under its code, e.g.
+ * "CECS 427 7691 Dynamic Networks" → "Dynamic Networks". Null when the name
+ * is just the code again, so nothing repeats.
+ */
+export function getCourseTitle(name: string, code: string | null): string | null {
+  const shortCode = code ? removeCourseCodeSection(code) : null;
+  let title = removeCourseSection(name);
+
+  if (shortCode && title.toLowerCase().startsWith(shortCode.toLowerCase())) {
+    title = title.slice(shortCode.length);
+  }
+
+  // A leftover class number, e.g. "7691", and separators.
+  title = tidy(title.replace(/^[\s\-–:,]*\d{3,6}\b/, ''));
+
+  return title && title.toLowerCase() !== shortCode?.toLowerCase() ? title : null;
+}

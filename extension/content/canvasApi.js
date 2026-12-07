@@ -810,6 +810,78 @@ const RiseCanvasApi = (() => {
     return { title: String(page.title || pageUrl), text: htmlToText(page.body, 20000), fileIds: findFileIds(page.body) };
   }
 
+  /**
+   * Canvas's anti-forgery token, which Canvas requires to send anything with
+   * the student's session. It's in the _csrf_token cookie: the background reads
+   * it with chrome.cookies, and a Canvas page from document.cookie.
+   */
+  async function getCsrfToken(origin) {
+    let value = null;
+
+    if (typeof chrome !== 'undefined' && chrome.cookies?.get) {
+      value = (await chrome.cookies.get({ url: origin, name: '_csrf_token' }))?.value ?? null;
+    } else if (typeof document !== 'undefined') {
+      value = document.cookie.split('; ').find((cookie) => cookie.startsWith('_csrf_token='))?.slice(12) ?? null;
+    }
+
+    if (!value) throw new Error('Open Canvas and sign in, then try again.');
+    return decodeURIComponent(value);
+  }
+
+  /** "Dr. Jane Smith" → "smith", to match the syllabus's professor to a teacher. */
+  function lastName(name) {
+    const words = String(name || '').toLowerCase().replace(/[^a-z\s'-]/g, ' ').split(/\s+/).filter(Boolean);
+    return words[words.length - 1] || '';
+  }
+
+  /**
+   * Who to message for a class: the teacher matching the syllabus's
+   * professor, or else every teacher (most classes have one).
+   */
+  async function findProfessors(origin, courseId, professorName) {
+    const teachers = await getPaged(
+      origin,
+      `/api/v1/courses/${encodeURIComponent(courseId)}/users?enrollment_type[]=teacher&per_page=100`,
+    );
+
+    if (teachers.length === 0) throw new Error('Canvas lists no professor for this class.');
+
+    const wanted = lastName(professorName);
+    const match = wanted
+      ? teachers.filter((teacher) => lastName(teacher.sortable_name?.split(',')[0] || teacher.name) === wanted)
+      : [];
+
+    return (match.length ? match : teachers).map((teacher) => String(teacher.id));
+  }
+
+  /**
+   * Sends a Canvas message (Inbox) from the student to their professor, for
+   * "Send in Canvas" on Ask for an extension.
+   */
+  async function sendCanvasMessage(origin, { canvasCourseId, professorName, subject, body }) {
+    const recipients = await findProfessors(origin, canvasCourseId, professorName);
+    const response = await fetch(new URL('/api/v1/conversations', origin).href, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': await getCsrfToken(origin),
+      },
+      body: JSON.stringify({
+        recipients,
+        subject,
+        body,
+        context_code: `course_${canvasCourseId}`,
+        // A separate message to each professor, never a group thread.
+        group_conversation: false,
+        force_new: true,
+      }),
+    });
+
+    if (!response.ok) throw new Error(`Canvas couldn’t send the message (HTTP ${response.status}).`);
+  }
+
   /** The student's current classes. */
   async function collectCourses(origin) {
     const courses = await getPaged(origin, '/api/v1/courses?enrollment_state=active&include[]=term&include[]=enrollments&per_page=100');
@@ -860,5 +932,5 @@ const RiseCanvasApi = (() => {
     };
   }
 
-  return { collect, collectCourses, downloadAssignmentFile, findModuleSources, readCoursePage, findSyllabusSource, findHtmlSyllabus, findLikelySyllabusPath, collectSyllabusSources, downloadSyllabusAttachment };
+  return { collect, collectCourses, sendCanvasMessage, downloadAssignmentFile, findModuleSources, readCoursePage, findSyllabusSource, findHtmlSyllabus, findLikelySyllabusPath, collectSyllabusSources, downloadSyllabusAttachment };
 })();

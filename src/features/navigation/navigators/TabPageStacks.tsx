@@ -5,6 +5,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { AssignmentDetailsScreen } from '../../assignments/screens/AssignmentDetailsScreen';
 import { ClassWeekScreen } from '../../home/screens/ClassWeekScreen';
 import { MAIN_TABS } from '../config/mainTabs';
+import { TabPageContext } from '../TabPageContext';
 import type { MainTabParamList, RootStackParamList } from '../types';
 
 type TabPageStackParamList = RootStackParamList & {
@@ -16,21 +17,15 @@ const Stack = createNativeStackNavigator<TabPageStackParamList>();
 function createTabPageStack(MainPage: ComponentType) {
   function TabPageStack() {
     return (
-      <Stack.Navigator
-        initialRouteName="TabMain"
-        screenOptions={{ headerShown: false }}
-      >
-        <Stack.Screen name="TabMain" component={MainPage} />
-        <Stack.Screen
-          name="AssignmentDetails"
-          component={AssignmentDetailsScreen}
-        />
-        <Stack.Screen name="ClassWeek" component={ClassWeekScreen} />
-        <Stack.Screen
-          name="ExtensionEmail"
-          component={ExtensionEmailScreen}
-        />
-      </Stack.Navigator>
+      // Lets screens here know the tab bar sits below them.
+      <TabPageContext.Provider value>
+        <Stack.Navigator initialRouteName="TabMain" screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="TabMain" component={MainPage} />
+          <Stack.Screen name="AssignmentDetails" component={AssignmentDetailsScreen} />
+          <Stack.Screen name="ClassWeek" component={ClassWeekScreen} />
+          <Stack.Screen name="ExtensionEmail" component={ExtensionEmailScreen} />
+        </Stack.Navigator>
+      </TabPageContext.Provider>
     );
   }
 

@@ -13,6 +13,7 @@ import { OfficeHoursScreen } from '../screens/OfficeHoursScreen';
 // The extension page loads the student's classes when it opens.
 jest.mock('../../../repositories/canvasRepository', () => ({
   fetchCanvasCourses: async () => [],
+  fetchCanvasConnection: async () => null,
 }));
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -55,7 +56,7 @@ async function renderApp() {
 describe('Help menu navigation (#70)', () => {
   it.each([
     ['Take a breath', 'Take a moment. Follow the sun.'],
-    ['Ask for an extension', 'Pick your class and fill in the blanks. We’ll write the rest.'],
+    ['Ask for an extension', 'Need more time on an assignment? Pick the class and assignment, add a reason if you want, and RISE writes a polite email to your professor asking for an extension.'],
     ['Book office hours', 'Pick your class, then choose a time that works.'],
   ])('opens "%s" from the help menu, and Back returns', async (option, subtitle) => {
     await renderApp();

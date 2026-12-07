@@ -42,6 +42,14 @@ export const onboardingColors = {
 } as const;
 
 /**
+ * Canvas's own brand color, for buttons that act in Canvas, e.g. "Send in
+ * Canvas" on Ask for an extension. Not part of the RISE palette.
+ */
+export const canvasColors = {
+  brandOrange: '#E4572E',
+} as const;
+
+/**
  * Colors from the Home Figma screen that aren't part of the final palette.
  * Confirm with the designer before using them outside Home.
  */
