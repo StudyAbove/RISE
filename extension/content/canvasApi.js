@@ -16,6 +16,8 @@ const RiseCanvasApi = (() => {
   const MAX_SYLLABUS_DOCUMENT_COUNT = 3;
   const MAX_SYLLABUS_PAGE_TEXT = 3000;
   const MAX_SYLLABUS_DOCUMENT_BYTES = 8 * 1024 * 1024;
+  // Text on Canvas's Syllabus page at least this long is treated as the syllabus.
+  const SYLLABUS_TAB_MIN_TEXT = 1000;
   const COURSE_INFO_FILE_NAME = /syllabus|course.?info|overview|grading|assessment|office.?hours|late.?work|attendance|class.?polic|schedule|instructor|professor|contact/i;
 
   // Files attached to an assignment's description that Rise reads (#200).
@@ -202,12 +204,15 @@ const RiseCanvasApi = (() => {
     const linkedRelevantFileIds = new Set();
     const syllabusPageSyllabusFileIds = new Set();
     const syllabusNamedFileIds = new Set();
-    const addCanvasFileLinks = (html, syllabusPage = false) => {
+    // Files linked from Canvas's own Syllabus page (the course syllabus field).
+    const syllabusTabFileIds = new Set();
+    const addCanvasFileLinks = (html, syllabusPage = false, linkedFrom = null) => {
       for (const anchor of String(html || '').matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
         const linkDetails = `${anchor[1]} ${anchor[2]}`;
         const fileId = linkDetails.match(/\/files\/(\d+)/)?.[1];
         if (fileId) {
           linkedRelevantFileIds.add(fileId);
+          linkedFrom?.add(fileId);
           if (syllabusPage && /syllabus/i.test(linkDetails)) syllabusPageSyllabusFileIds.add(fileId);
         }
       }
@@ -254,9 +259,11 @@ const RiseCanvasApi = (() => {
       ))
       : Promise.resolve(null);
 
+    let syllabusTabText = '';
     if (course) {
-      addCanvasFileLinks(course.syllabus_body);
+      addCanvasFileLinks(course.syllabus_body, false, syllabusTabFileIds);
       const text = htmlToTextWithLinks(course.syllabus_body || '', MAX_SYLLABUS_LENGTH, origin);
+      syllabusTabText = text.trim();
       if (text.trim()) {
         sources.push({
           id: 'course-syllabus',
@@ -284,9 +291,18 @@ const RiseCanvasApi = (() => {
       }
     }
 
+    /*
+     * When Canvas's Syllabus page has the syllabus (a linked document, or
+     * enough text to be one), it wins. Other syllabus-titled pages can be
+     * hidden from students or left over from an earlier term, so skip them
+     * and the files they link.
+     */
+    const syllabusTabIsAuthoritative = syllabusTabFileIds.size > 0
+      || syllabusTabText.length >= SYLLABUS_TAB_MIN_TEXT;
+
     // Search only syllabus-titled pages instead of retrieving every course page.
     try {
-      if (syllabusPage) {
+      if (syllabusPage && !syllabusTabIsAuthoritative) {
         const detail = await syllabusPageDetailPromise;
         if (!detail) throw new Error('Canvas syllabus page detail was unavailable.');
         // Track syllabus-named attachments from this page so they rank first.
@@ -380,7 +396,13 @@ const RiseCanvasApi = (() => {
     const candidateFiles = [...filesById.values()]
       .filter((file) => supportedCourseInfoFile(file)
         && (linkedRelevantFileIds.has(String(file.id)) || COURSE_INFO_FILE_NAME.test(syllabusFileName(file))))
-      .sort((a, b) => Number(syllabusNamedFileIds.has(String(b.id)) || syllabusPageSyllabusFileIds.has(String(b.id)))
+      // A syllabus-named file nothing links to can be hidden or out of date;
+      // leave it out when the Syllabus page already has the syllabus.
+      .filter((file) => !syllabusTabIsAuthoritative
+        || linkedRelevantFileIds.has(String(file.id))
+        || !/syllabus/i.test(syllabusFileName(file)))
+      .sort((a, b) => Number(syllabusTabFileIds.has(String(b.id))) - Number(syllabusTabFileIds.has(String(a.id)))
+        || Number(syllabusNamedFileIds.has(String(b.id)) || syllabusPageSyllabusFileIds.has(String(b.id)))
           - Number(syllabusNamedFileIds.has(String(a.id)) || syllabusPageSyllabusFileIds.has(String(a.id)))
         || Number(syllabusNamedFileIds.has(String(b.id)) || syllabusPageSyllabusFileIds.has(String(b.id)) || /syllabus/i.test(syllabusFileName(b)))
           - Number(syllabusNamedFileIds.has(String(a.id)) || syllabusPageSyllabusFileIds.has(String(a.id)) || /syllabus/i.test(syllabusFileName(a)))
