@@ -9,6 +9,7 @@ import {
   requestAssignmentEstimates,
   type Assignment,
 } from '../../../repositories/assignmentsRepository';
+import type { CalendarEvent } from '../../../models/CalendarEvent';
 import { getCalendarEventsInRange } from '../../../repositories/calendarEventsRepository';
 import { fetchAiDisabled } from '../../settings/services/aiPreferenceService';
 import { getEventMinutesByDay } from '../utils/dailyStudyTime';
@@ -19,16 +20,15 @@ export type HomeDataStatus = 'loading' | 'ready' | 'error' | 'signedOut';
 // 14 days High Priority Tasks looks ahead.
 const CALENDAR_DAYS_AHEAD = 15;
 
-/** How much of each upcoming day the student's calendar takes up. */
-async function loadEventMinutesByDay(): Promise<Map<number, number>> {
+/** The student's upcoming calendar events. */
+async function loadUpcomingEvents(): Promise<CalendarEvent[]> {
   const today = startOfDay(new Date());
 
   try {
-    const events = await getCalendarEventsInRange(today, addDays(today, CALENDAR_DAYS_AHEAD));
-    return getEventMinutesByDay(events);
+    return await getCalendarEventsInRange(today, addDays(today, CALENDAR_DAYS_AHEAD));
   } catch {
     // The plan still works from assignments alone.
-    return new Map();
+    return [];
   }
 }
 
@@ -46,6 +46,8 @@ async function loadEventMinutesByDay(): Promise<Map<number, number>> {
 export function useHomeData() {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [eventMinutesByDay, setEventMinutesByDay] = useState<Map<number, number>>(new Map());
+  // For the forecast to name the student's own plans, like "Work".
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [status, setStatus] = useState<HomeDataStatus>('loading');
   // For the streak counter's tracking setting (#15).
   const [userId, setUserId] = useState<string | null>(null);
@@ -68,15 +70,16 @@ export function useHomeData() {
 
           setUserId(data.session.user.id);
 
-          const [loaded, eventMinutes] = await Promise.all([
+          const [loaded, upcomingEvents] = await Promise.all([
             fetchAssignments(),
-            loadEventMinutesByDay(),
+            loadUpcomingEvents(),
           ]);
 
           if (!active) return;
 
           setAssignments(loaded);
-          setEventMinutesByDay(eventMinutes);
+          setEvents(upcomingEvents);
+          setEventMinutesByDay(getEventMinutesByDay(upcomingEvents));
           setStatus('ready');
 
           const needsEstimate = loaded.some(
@@ -119,5 +122,5 @@ export function useHomeData() {
     }, []),
   );
 
-  return { status, assignments, eventMinutesByDay, userId };
+  return { status, assignments, eventMinutesByDay, events, userId };
 }

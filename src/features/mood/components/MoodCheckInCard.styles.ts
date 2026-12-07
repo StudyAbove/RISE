@@ -3,38 +3,54 @@ import { StyleSheet } from 'react-native';
 import { colors, statusColors } from '../../../theme/colors';
 import { fonts, textStyles } from '../../../theme/typography';
 
-const ICON_SIZE = 36;
+const ICON_SIZE = 30;
 
-// Sizes and spacing follow the Figma "Mood check-in" card on the Home Page.
+// A compact card for Home's carousel, next to the weekly forecast.
 export const styles = StyleSheet.create({
   card: {
-    marginTop: 21,
     paddingTop: 16,
     paddingBottom: 14,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     backgroundColor: colors.softWhite,
     borderWidth: 2,
     borderColor: colors.mistGreen,
-    borderRadius: 14,
+    borderRadius: 16,
   },
   title: {
     fontFamily: fonts.heading.bold,
-    fontSize: 20,
+    fontSize: 17,
     color: colors.deepOlive,
   },
   subtitle: {
     ...textStyles.subtitle,
     color: colors.mutedGrayGreen,
-    marginTop: 2,
+    marginTop: 3,
   },
+  // The five moods in a row.
   moods: {
-    marginTop: 10,
-  },
-  moodRow: {
-    minHeight: 56,
     flexDirection: 'row',
+    gap: 6,
+    marginTop: 12,
+  },
+  mood: {
+    flex: 1,
     alignItems: 'center',
-    gap: 10,
+    paddingTop: 8,
+    paddingBottom: 6,
+    paddingHorizontal: 2,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: colors.mistGreen,
+    backgroundColor: colors.softWhite,
+  },
+  // Rated already: a soft green, so the student sees what's left.
+  moodRated: {
+    backgroundColor: colors.mistGreen,
+  },
+  // The one being rated now.
+  moodSelected: {
+    borderColor: colors.butterYellow,
+    backgroundColor: colors.paleSun,
   },
   icon: {
     width: ICON_SIZE,
@@ -42,16 +58,46 @@ export const styles = StyleSheet.create({
     tintColor: colors.deepOlive,
   },
   moodLabel: {
-    width: 78,
-    fontFamily: fonts.body.medium,
+    marginTop: 4,
+    fontFamily: fonts.body.semiBold,
+    fontSize: 10,
+    color: colors.deepOlive,
+  },
+  moodValue: {
+    marginTop: 1,
+    ...textStyles.tinyLabel,
+    color: colors.mutedGrayGreen,
+  },
+  moodValueSet: {
+    color: colors.deepOlive,
+  },
+  rating: {
+    marginTop: 12,
+  },
+  ratingHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+  },
+  ratingLabel: {
+    fontFamily: fonts.heading.semiBold,
     fontSize: 14,
     color: colors.deepOlive,
   },
-  value: {
-    width: 28,
-    ...textStyles.caption,
+  ratingValue: {
+    fontFamily: fonts.body.semiBold,
+    fontSize: 13,
     color: colors.mutedGrayGreen,
-    textAlign: 'right',
+  },
+  // "A little" and "A lot" under the ends of the slider.
+  scaleEnds: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: -6,
+  },
+  scaleEnd: {
+    ...textStyles.tinyLabel,
+    color: colors.mutedGrayGreen,
   },
   button: {
     minHeight: 44,
@@ -79,30 +125,25 @@ export const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.eucalyptus,
     textAlign: 'center',
-    marginTop: 10,
+    marginTop: 8,
   },
   error: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     gap: 8,
-    marginTop: 10,
+    marginTop: 8,
   },
   errorText: {
     ...textStyles.body,
     fontSize: 13,
     color: statusColors.urgentRed,
+    textAlign: 'center',
   },
   retryText: {
     ...textStyles.link,
     color: colors.eucalyptus,
     textDecorationLine: 'underline',
-  },
-  tagline: {
-    ...textStyles.caption,
-    color: colors.mutedGrayGreen,
-    textAlign: 'center',
-    marginTop: 8,
   },
   pressed: {
     opacity: 0.7,

@@ -6,7 +6,6 @@ import { fonts } from '../../../theme/typography';
 // Sizes and spacing follow the "Weekly forecast" card in the Figma "Home Page" frame.
 export const styles = StyleSheet.create({
   card: {
-    marginTop: 18,
     paddingTop: 16,
     paddingHorizontal: 16,
     paddingBottom: 9,
@@ -48,6 +47,14 @@ export const styles = StyleSheet.create({
     color: colors.mutedGrayGreen,
   },
 
+  // The week's big plans, on their own line with a little room above.
+  alsoThisWeek: {
+    marginTop: 4,
+    fontFamily: fonts.body.medium,
+    fontSize: 12,
+    color: colors.mutedGrayGreen,
+  },
+
   statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -62,38 +69,27 @@ export const styles = StyleSheet.create({
     color: colors.deepOlive,
   },
 
+  // Lined up along the top, since a long name wraps onto more lines.
   row: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     minHeight: 22,
+    paddingVertical: 3,
   },
 
   dot: {
     width: 6,
     height: 6,
     borderRadius: 3,
+    // Centred on the first line of text.
+    marginTop: 5,
     marginLeft: 2,
     marginRight: 8,
   },
 
-  // The class's dot and code, which open that class's week (#61).
-  classLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginRight: 4,
-  },
-
+  // The class code at the start of a row, which opens that class's week (#61).
   classLabel: {
     fontFamily: fonts.body.semiBold,
-    fontSize: 11,
-    color: colors.deepOlive,
-  },
-
-  // The rest of the row, which opens the assignment.
-  assignmentLink: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
   },
 
   rowTitle: {
@@ -101,12 +97,14 @@ export const styles = StyleSheet.create({
     marginRight: 8,
     fontFamily: fonts.body.medium,
     fontSize: 11,
+    lineHeight: 16,
     color: colors.deepOlive,
   },
 
   rowDetail: {
     fontFamily: fonts.body.regular,
     fontSize: 10,
+    lineHeight: 16,
     color: colors.mutedGrayGreen,
   },
 

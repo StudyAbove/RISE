@@ -2,54 +2,90 @@ import { Image, Pressable, Text, View } from 'react-native';
 
 import { MOODS } from '../../../repositories/moodCheckInsRepository';
 import { MOOD_NOT_SAVED_MESSAGE } from '../../settings/analyticsCopy';
-import { useMoodCheckIn } from '../hooks/useMoodCheckIn';
+import type { MoodCheckIn } from '../hooks/useMoodCheckIn';
 import { MOOD_DETAILS } from '../utils/moodDetails';
 import { MoodSlider } from './MoodSlider';
 import { styles } from './MoodCheckInCard.styles';
 
 interface MoodCheckInCardProps {
-  today: Date;
+  /** From useMoodCheckIn, kept by Home so every copy of the card matches. */
+  checkIn: MoodCheckIn;
+  /** True while the student drags the slider. */
+  onSlidingChange?: (sliding: boolean) => void;
 }
 
 /**
- * "How are you feeling today?" on Home (#63), from the Figma "Mood
- * check-in" card. The student rates each mood 1–5; ones they don't touch
- * aren't saved. Checking in again the same day changes that day's answers.
- * After saving, it confirms the check-in or offers to try again (#64).
+ * "How are you feeling today?" on Home (#63). The moods sit in a row; the
+ * student taps one and rates it 1–5 on the slider under them. Ones they don't
+ * touch aren't saved. Checking in again the same day changes that day's
+ * answers. After saving, it confirms the check-in or offers to try again (#64).
  * While Analytics is off in Settings, check-ins aren't saved, and it says so.
  */
-export function MoodCheckInCard({ today }: MoodCheckInCardProps) {
-  const { ratings, setRating, save, saveStatus, checkedIn, canSave } = useMoodCheckIn(today);
+export function MoodCheckInCard({ checkIn, onSlidingChange }: MoodCheckInCardProps) {
+  const { ratings, setRating, selectedMood, selectMood, save, saveStatus, checkedIn, canSave } =
+    checkIn;
+  const selected = MOOD_DETAILS[selectedMood];
+  const selectedValue = ratings[selectedMood];
 
   return (
     <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.title}>
         How are you feeling today?
       </Text>
-      <Text style={styles.subtitle}>Check in with yourself. There’s no right or wrong.</Text>
+      <Text style={styles.subtitle}>Tap a mood, then slide to rate it. There’s no wrong answer.</Text>
 
       <View style={styles.moods}>
         {MOODS.map((mood) => {
           const { label, icon } = MOOD_DETAILS[mood];
           const value = ratings[mood];
+          const isSelected = mood === selectedMood;
 
           return (
-            <View key={mood} style={styles.moodRow}>
+            <Pressable
+              key={mood}
+              accessibilityRole="button"
+              accessibilityLabel={`${label}, ${value === undefined ? 'not set' : `${value} of 5`}`}
+              accessibilityState={{ selected: isSelected }}
+              onPress={() => selectMood(mood)}
+              style={({ pressed }) => [
+                styles.mood,
+                value !== undefined && styles.moodRated,
+                isSelected && styles.moodSelected,
+                pressed && styles.pressed,
+              ]}
+            >
               <Image source={icon} style={styles.icon} accessibilityIgnoresInvertColors />
-              <Text style={styles.moodLabel} importantForAccessibility="no" accessibilityElementsHidden>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={styles.moodLabel}>
                 {label}
               </Text>
-              <MoodSlider
-                label={label}
-                value={value}
-                onChange={(next) => setRating(mood, next)}
-              />
-              <Text style={styles.value} importantForAccessibility="no" accessibilityElementsHidden>
+              <Text style={[styles.moodValue, value !== undefined && styles.moodValueSet]}>
                 {value ?? '–'}/5
               </Text>
-            </View>
+            </Pressable>
           );
         })}
+      </View>
+
+      {/* The slider for the mood picked above. */}
+      <View style={styles.rating}>
+        <View style={styles.ratingHeader}>
+          <Text style={styles.ratingLabel} importantForAccessibility="no" accessibilityElementsHidden>
+            {selected.label}
+          </Text>
+          <Text style={styles.ratingValue} importantForAccessibility="no" accessibilityElementsHidden>
+            {selectedValue ?? '–'}/5
+          </Text>
+        </View>
+        <MoodSlider
+          label={selected.label}
+          value={selectedValue}
+          onChange={(next) => setRating(selectedMood, next)}
+          onSlidingChange={onSlidingChange}
+        />
+        <View style={styles.scaleEnds} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <Text style={styles.scaleEnd}>A little</Text>
+          <Text style={styles.scaleEnd}>A lot</Text>
+        </View>
       </View>
 
       <Pressable
@@ -95,8 +131,6 @@ export function MoodCheckInCard({ today }: MoodCheckInCardProps) {
           </Pressable>
         </View>
       )}
-
-      <Text style={styles.tagline}>Small check-ins lead to big progress.</Text>
     </View>
   );
 }

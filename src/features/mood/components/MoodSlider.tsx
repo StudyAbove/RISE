@@ -12,6 +12,8 @@ interface MoodSliderProps {
   /** 1 to 5, or undefined before the student picks one. */
   value: number | undefined;
   onChange: (value: number) => void;
+  /** True while the student drags, so a carousel around it can stop swiping. */
+  onSlidingChange?: (sliding: boolean) => void;
 }
 
 function clamp(value: number) {
@@ -22,7 +24,7 @@ function clamp(value: number) {
  * A 1–5 slider for the mood check-in (#63). Tap or drag along the track; it
  * snaps to whole steps. VoiceOver users swipe up or down to change it.
  */
-export function MoodSlider({ label, value, onChange }: MoodSliderProps) {
+export function MoodSlider({ label, value, onChange, onSlidingChange }: MoodSliderProps) {
   const [width, setWidth] = useState(0);
 
   function pick(event: GestureResponderEvent) {
@@ -57,8 +59,13 @@ export function MoodSlider({ label, value, onChange }: MoodSliderProps) {
       onStartShouldSetResponder={() => true}
       onMoveShouldSetResponder={() => true}
       onResponderTerminationRequest={() => false}
-      onResponderGrant={pick}
+      onResponderGrant={(event) => {
+        onSlidingChange?.(true);
+        pick(event);
+      }}
       onResponderMove={pick}
+      onResponderRelease={() => onSlidingChange?.(false)}
+      onResponderTerminate={() => onSlidingChange?.(false)}
       style={styles.touchArea}
     >
       <View pointerEvents="none" style={styles.track}>
