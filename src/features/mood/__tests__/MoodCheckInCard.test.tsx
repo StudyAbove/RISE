@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { MoodCheckInCard } from '../components/MoodCheckInCard';
+import { useMoodCheckIn } from '../hooks/useMoodCheckIn';
 
 const mockGetCheckIn = jest.fn();
 const mockSaveCheckIn = jest.fn();
@@ -25,11 +26,26 @@ jest.mock('../../settings/services/analyticsPreferenceService', () => ({
 
 const today = new Date(2026, 10, 28, 9, 0);
 
-// The labels and "n/5" are hidden from VoiceOver, which reads the slider
-// instead, so finding them needs includeHiddenElements.
+// Home keeps the check-in's state and passes it to the card.
+function Card() {
+  return <MoodCheckInCard checkIn={useMoodCheckIn(today)} />;
+}
 
+// One slider, for the mood picked in the row above it.
 function slider(name: string) {
   return screen.getByRole('adjustable', { name });
+}
+
+// A mood in the row, e.g. "Tired, not set" or "Tired, 4 of 5".
+function mood(name: string) {
+  return screen.getByRole('button', { name: new RegExp(`^${name}, `) });
+}
+
+async function rate(name: string, actionName: 'increment' | 'decrement', times = 1) {
+  await fireEvent.press(mood(name));
+  for (let i = 0; i < times; i += 1) {
+    await fireEvent(slider(name), 'accessibilityAction', { nativeEvent: { actionName } });
+  }
 }
 
 function button(name: string) {
@@ -45,11 +61,9 @@ describe('MoodCheckInCard', () => {
 
   it("doesn't save, and says so, while Analytics is off", async () => {
     mockAnalyticsDisabled = true;
-    await render(<MoodCheckInCard today={today} />);
+    await render(<Card />);
 
-    await fireEvent(slider('Focused'), 'accessibilityAction', {
-      nativeEvent: { actionName: 'increment' },
-    });
+    await rate('Focused', 'increment');
     await fireEvent.press(button('Check in'));
 
     expect(
@@ -61,30 +75,27 @@ describe('MoodCheckInCard', () => {
   });
 
   it("starts with nothing set when the student hasn't checked in today", async () => {
-    await render(<MoodCheckInCard today={today} />);
+    await render(<Card />);
 
     expect(screen.getByRole('header', { name: 'How are you feeling today?' })).toBeTruthy();
-    for (const mood of ['Stressed', 'Tired', 'Anxious', 'Focused', 'Motivated']) {
-      expect(slider(mood).props.accessibilityValue.text).toBe('Not set');
+    for (const name of ['Stressed', 'Tired', 'Anxious', 'Focused', 'Motivated']) {
+      expect(screen.getByRole('button', { name: `${name}, not set` })).toBeTruthy();
     }
-    expect(screen.getAllByText('–/5', { includeHiddenElements: true })).toHaveLength(5);
+    // The first mood is ready to rate.
+    expect(mood('Stressed').props.accessibilityState.selected).toBe(true);
+    expect(slider('Stressed').props.accessibilityValue.text).toBe('Not set');
     // Nothing to save yet.
     expect(button('Check in')).toBeDisabled();
     expect(mockGetCheckIn).toHaveBeenCalledWith(today);
   });
 
   it('saves only the moods the student set', async () => {
-    await render(<MoodCheckInCard today={today} />);
+    await render(<Card />);
 
-    await fireEvent(slider('Stressed'), 'accessibilityAction', {
-      nativeEvent: { actionName: 'increment' },
-    });
-    await fireEvent(slider('Stressed'), 'accessibilityAction', {
-      nativeEvent: { actionName: 'increment' },
-    });
+    await rate('Stressed', 'increment', 2);
 
     expect(slider('Stressed').props.accessibilityValue.text).toBe('2 of 5');
-    expect(screen.getByText('2/5', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Stressed, 2 of 5' })).toBeTruthy();
 
     await fireEvent.press(button('Check in'));
 
@@ -96,15 +107,13 @@ describe('MoodCheckInCard', () => {
   it("shows today's check-in and lets the student change it", async () => {
     mockGetCheckIn.mockResolvedValue({ tired: 4, motivated: 2 });
 
-    await render(<MoodCheckInCard today={today} />);
+    await render(<Card />);
 
-    await waitFor(() => expect(screen.getByText('4/5', { includeHiddenElements: true })).toBeTruthy());
-    expect(screen.getByText('2/5', { includeHiddenElements: true })).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Tired, 4 of 5' })).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'Motivated, 2 of 5' })).toBeTruthy();
     expect(button('Update')).toBeDisabled();
 
-    await fireEvent(slider('Tired'), 'accessibilityAction', {
-      nativeEvent: { actionName: 'decrement' },
-    });
+    await rate('Tired', 'decrement');
     await fireEvent.press(button('Update'));
 
     await waitFor(() =>
@@ -113,7 +122,8 @@ describe('MoodCheckInCard', () => {
   });
 
   it('snaps a tap on the track to the nearest step', async () => {
-    await render(<MoodCheckInCard today={today} />);
+    await render(<Card />);
+    await fireEvent.press(mood('Focused'));
 
     await fireEvent(slider('Focused'), 'layout', { nativeEvent: { layout: { width: 200 } } });
     // Three quarters of the way along is 4.
@@ -125,12 +135,24 @@ describe('MoodCheckInCard', () => {
     expect(slider('Focused').props.accessibilityValue.text).toBe('5 of 5');
   });
 
+  it('tells Home while the slider is dragged, so the carousel holds still', async () => {
+    const onSlidingChange = jest.fn();
+    function SlidingCard() {
+      return <MoodCheckInCard checkIn={useMoodCheckIn(today)} onSlidingChange={onSlidingChange} />;
+    }
+    await render(<SlidingCard />);
+
+    await fireEvent(slider('Stressed'), 'responderGrant', { nativeEvent: { locationX: 0 } });
+    expect(onSlidingChange).toHaveBeenLastCalledWith(true);
+
+    await fireEvent(slider('Stressed'), 'responderRelease');
+    expect(onSlidingChange).toHaveBeenLastCalledWith(false);
+  });
+
   describe('after saving (#64)', () => {
     async function checkInStressed() {
-      await render(<MoodCheckInCard today={today} />);
-      await fireEvent(slider('Stressed'), 'accessibilityAction', {
-        nativeEvent: { actionName: 'increment' },
-      });
+      await render(<Card />);
+      await rate('Stressed', 'increment');
       await fireEvent.press(button('Check in'));
     }
 
@@ -145,9 +167,7 @@ describe('MoodCheckInCard', () => {
       await checkInStressed();
       await screen.findByText('✓ Saved for today');
 
-      await fireEvent(slider('Tired'), 'accessibilityAction', {
-        nativeEvent: { actionName: 'increment' },
-      });
+      await rate('Tired', 'increment');
 
       expect(screen.queryByText('✓ Saved for today')).toBeNull();
     });

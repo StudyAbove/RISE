@@ -4,6 +4,7 @@ import { format } from 'date-fns';
 
 import {
   getCheckInForDay,
+  MOODS,
   saveCheckIn,
   type Mood,
   type MoodRatings,
@@ -13,9 +14,13 @@ import { loadAnalyticsDisabled } from '../../settings/services/analyticsPreferen
 /** 'analyticsOff': not saved, because the student turned Analytics off. */
 export type MoodSaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'analyticsOff';
 
+/** Everything the mood check-in card shows and does. */
+export type MoodCheckIn = ReturnType<typeof useMoodCheckIn>;
+
 /**
  * Today's mood check-in (#63): loads it when Home opens, holds the student's
- * changes, and saves them. A new day starts with nothing set.
+ * changes, and saves them. A new day starts with nothing set. Home keeps this
+ * state, not the card, so the carousel's copy of the card always matches it.
  */
 export function useMoodCheckIn(today: Date) {
   const day = format(today, 'yyyy-MM-dd');
@@ -25,6 +30,8 @@ export function useMoodCheckIn(today: Date) {
   // The sliders, which may differ from what's saved until it's saved again.
   const [ratings, setRatings] = useState<MoodRatings>({});
   const [saveStatus, setSaveStatus] = useState<MoodSaveStatus>('idle');
+  // The mood the student is rating right now.
+  const [selectedMood, setSelectedMood] = useState<Mood>(MOODS[0]);
 
   useFocusEffect(
     useCallback(() => {
@@ -82,6 +89,8 @@ export function useMoodCheckIn(today: Date) {
   return {
     ratings,
     setRating,
+    selectedMood,
+    selectMood: setSelectedMood,
     save,
     saveStatus,
     /** True once today's check-in exists, so the button says "Update". */

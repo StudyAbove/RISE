@@ -6,6 +6,8 @@ import {
 } from '../../assignments/utils/assignmentEstimate';
 import { getStartBy, type StudyMinutesOn } from '../../assignments/utils/startBy';
 import { getStudyMinutesOn } from './dailyStudyTime';
+import { getPlansOn, getWeekHighlights, joinNames } from './forecastPlans';
+import type { CalendarEvent } from '../../../models/CalendarEvent';
 import type { Assignment } from '../../../repositories/assignmentsRepository';
 
 /**
@@ -38,6 +40,8 @@ export type WeeklyForecast = {
   level: ForecastLevel;
   title: string;
   summary: string;
+  /** "Also this week: Career fair and Work (2 days).", or null. */
+  alsoThisWeek: string | null;
   /** Up to 3 assignments to start first, most urgent first. */
   recommended: ForecastItem[];
   totalMinutes: number;
@@ -221,13 +225,33 @@ function getBusiestDay(
   return new Date(busiestDay);
 }
 
+/**
+ * Why the busiest day is busy, when the student's own plans are part of it,
+ * in a few words: "Thursday is your busiest day: Dentist and Shift."
+ */
+function getBusiestDayCallout(busiestDay: Date, events: CalendarEvent[], now: Date) {
+  const day = dayName(busiestDay, now);
+  const plans = getPlansOn(events, busiestDay);
+  const reason = plans.length > 0 ? `: ${joinNames(plans)}` : '';
+
+  return { text: `${day} is your busiest day${reason}.`, plans };
+}
+
 function getSummary(
   items: ForecastItem[],
   eventMinutesByDay: Map<number, number>,
+  events: CalendarEvent[],
   now: Date,
 ) {
+  const busiestDay = items.length > 0 ? getBusiestDay(items, eventMinutesByDay, now) : null;
+  const callout = busiestDay ? getBusiestDayCallout(busiestDay, events, now) : null;
+
+  // Big plans this week, combined into one short line, shown under the summary.
+  const highlights = getWeekHighlights(events, now, callout?.plans);
+  const alsoThisWeek = highlights.length > 0 ? `Also this week: ${joinNames(highlights)}.` : null;
+
   if (items.length === 0) {
-    return 'Nothing is due in the next 7 days. Enjoy the breathing room!';
+    return { summary: 'Nothing is due in the next 7 days. Enjoy the breathing room!', alsoThisWeek };
   }
 
   const examCount = items.filter((item) => item.kind === 'exam').length;
@@ -240,32 +264,31 @@ function getSummary(
     .filter(Boolean)
     .join(' and ');
 
-  const busiestDay = getBusiestDay(items, eventMinutesByDay, now);
-  const callout = busiestDay
-    ? `${dayName(busiestDay, now)} is your busiest day.`
-    : 'Let’s get ahead!';
-
-  return `You have ${counts}. ${callout}`;
+  return { summary: `You have ${counts}. ${callout?.text ?? 'Let’s get ahead!'}`, alsoThisWeek };
 }
 
 /**
  * `eventMinutesByDay` is how much of each day the student's calendar takes
  * up (see getEventMinutesByDay), so the plan follows their schedule.
+ * `events` are their calendar events, so the summary can name their plans.
  */
 export function buildWeeklyForecast(
   assignments: Assignment[],
   now: Date,
   eventMinutesByDay: Map<number, number> = new Map(),
+  events: CalendarEvent[] = [],
 ): WeeklyForecast {
   const items = getWeekItems(assignments, now);
   const assignmentsById = new Map(assignments.map((assignment) => [assignment.id, assignment]));
   const level = getForecastLevel(items);
   const studyMinutesOn = getStudyMinutesOn(eventMinutesByDay);
+  const { summary, alsoThisWeek } = getSummary(items, eventMinutesByDay, events, now);
 
   return {
     level,
     title: LEVEL_TITLES[level],
-    summary: getSummary(items, eventMinutesByDay, now),
+    summary,
+    alsoThisWeek,
     // Ranked by the whole assignment's remaining work, then shown as its big
     // step when it has one.
     recommended: rankForecastItems(items, studyMinutesOn)

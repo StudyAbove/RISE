@@ -16,6 +16,7 @@ const heavyWeek: WeeklyForecast = {
   level: 'heavy',
   title: 'Heavy week ahead',
   summary: 'You have 4 assignments due and 2 exams coming up. Friday is your busiest day.',
+  alsoThisWeek: 'Also this week: Career fair and Work (2 days).',
   totalMinutes: 720,
   recommended: [
     {
@@ -74,9 +75,11 @@ describe('WeeklyForecastCard', () => {
 
     expect(screen.getByText('Heavy week ahead')).toBeOnTheScreen();
     expect(screen.getByText(heavyWeek.summary)).toBeOnTheScreen();
+    expect(screen.getByText(heavyWeek.alsoThisWeek!)).toBeOnTheScreen();
     expect(screen.getByText('Recommended to get ahead')).toBeOnTheScreen();
     expect(screen.getByText('EE 381')).toBeOnTheScreen();
-    expect(screen.getByText('- Problem Set #5')).toBeOnTheScreen();
+    // One piece of text, so a long name wraps back under the class code.
+    expect(screen.getByText('EE 381 - Problem Set #5')).toBeOnTheScreen();
     expect(screen.getByText('Fri 11:59 PM • 45m')).toBeOnTheScreen();
     expect(screen.getByText('Fri 5:00 PM • 1h 20m')).toBeOnTheScreen();
     expect(
@@ -92,6 +95,7 @@ describe('WeeklyForecastCard', () => {
           level: 'clear',
           title: 'Your week looks clear',
           summary: 'Nothing is due in the next 7 days. Enjoy the breathing room!',
+          alsoThisWeek: null,
           totalMinutes: 0,
           recommended: [],
         }}
