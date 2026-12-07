@@ -6,32 +6,59 @@ import { analyticsColors, colors } from '../../../theme/colors';
 import { fonts, textStyles } from '../../../theme/typography';
 import { MOOD_SCORE_MAX, MOOD_SCORE_MIN, type MoodPoint } from '../utils/moodTrends';
 
-// Down the side of the large chart, evenly spaced from 1 to 10, top first.
+// Down the side of the large chart, evenly spaced from 1 to 5, top first.
 const LEVELS = [
-  { score: 10, label: 'Fantastic' },
-  { score: 7, label: 'Good' },
-  { score: 4, label: 'Neutral' },
+  { score: 5, label: 'High' },
+  { score: 3, label: 'Neutral' },
   { score: 1, label: 'Low' },
 ];
+
+const SERIES = [
+  {
+    key: 'negative',
+    line: analyticsColors.moodNegativeLine,
+    dot: analyticsColors.moodNegativeDot,
+  },
+  {
+    key: 'positive',
+    line: analyticsColors.moodLine,
+    dot: analyticsColors.moodDot,
+  },
+] as const;
+
+function hasValue(point: MoodPoint) {
+  return point.negative !== null || point.positive !== null;
+}
+
+function describeValue(value: number | null) {
+  return value === null ? 'no rating' : `${Math.round(value * 10) / 10} out of 5`;
+}
 
 const DOT_RADIUS = 4;
 const AXIS_LINE_HEIGHT = 14;
 
-/** Read aloud for the chart, e.g. "Monday: 7 out of 10, Tuesday: no check-in". */
+/**
+ * Read aloud for the chart, e.g. "Monday: stressed, tired and anxious 2 out
+ * of 5, focused and motivated 4 out of 5, Tuesday: no check-in".
+ */
 export function describeMoodPoints(points: MoodPoint[] | null): string {
-  if (!(points ?? []).some((point) => point.value !== null)) return 'No check-ins yet';
+  if (!(points ?? []).some(hasValue)) return 'No check-ins yet';
 
   return (points ?? [])
     .map((point) =>
-      `${point.name}: ${point.value === null ? 'no check-in' : `${Math.round(point.value)} out of 10`}`,
+      hasValue(point)
+        ? `${point.name}: stressed, tired and anxious ${describeValue(point.negative)}, ` +
+          `focused and motivated ${describeValue(point.positive)}`
+        : `${point.name}: no check-in`,
     )
     .join(', ');
 }
 
 /**
- * The Mood trends line, one dot per day from 1 (Low) to 10 (Fantastic) (#29). Small and bare on the
- * overview; large on Moods & Breaks, with the mood levels, guide lines and
- * full day names.
+ * The Mood trends chart (#29): a red line for the average of stressed, tired
+ * and anxious and a yellow line for focused and motivated, one dot per day
+ * from 1 (Low) to 5 (High). Small and bare on the overview; large on Moods &
+ * Breaks, with the levels, guide lines and full day names.
  */
 export function MoodChart({
   points,
@@ -43,7 +70,7 @@ export function MoodChart({
   const [width, setWidth] = useState(0);
   const large = size === 'large';
   const height = large ? 180 : 72;
-  const hasCheckIns = (points ?? []).some((point) => point.value !== null);
+  const hasCheckIns = (points ?? []).some(hasValue);
 
   // Points sit in the middle of equal columns, so they line up with the labels.
   const columnWidth = points && points.length > 0 ? width / points.length : 0;
@@ -52,9 +79,12 @@ export function MoodChart({
     DOT_RADIUS +
     (1 - (value - MOOD_SCORE_MIN) / (MOOD_SCORE_MAX - MOOD_SCORE_MIN)) * (height - DOT_RADIUS * 2);
 
-  const plotted = (points ?? [])
-    .map((point, index) => ({ ...point, index }))
-    .filter((point): point is MoodPoint & { index: number; value: number } => point.value !== null);
+  const plotted = SERIES.map((series) => ({
+    ...series,
+    points: (points ?? [])
+      .map((point, index) => ({ index, value: point[series.key] }))
+      .filter((point): point is { index: number; value: number } => point.value !== null),
+  }));
 
   return (
     <View accessible accessibilityLabel={`Mood Trends. ${describeMoodPoints(points)}`} style={styles.body}>
@@ -92,25 +122,33 @@ export function MoodChart({
                     strokeWidth={1}
                   />
                 ))}
-              {plotted.length > 1 && (
-                <Polyline
-                  points={plotted.map((point) => `${x(point.index)},${y(point.value)}`).join(' ')}
-                  fill="none"
-                  stroke={analyticsColors.moodLine}
-                  strokeWidth={large ? 3 : 2.5}
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                />
+              {plotted.map(
+                (series) =>
+                  series.points.length > 1 && (
+                    <Polyline
+                      key={`${series.key}-line`}
+                      points={series.points
+                        .map((point) => `${x(point.index)},${y(point.value)}`)
+                        .join(' ')}
+                      fill="none"
+                      stroke={series.line}
+                      strokeWidth={large ? 3 : 2.5}
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                    />
+                  ),
               )}
-              {plotted.map((point) => (
-                <Circle
-                  key={point.index}
-                  cx={x(point.index)}
-                  cy={y(point.value)}
-                  r={large ? DOT_RADIUS + 1 : DOT_RADIUS}
-                  fill={analyticsColors.moodDot}
-                />
-              ))}
+              {plotted.flatMap((series) =>
+                series.points.map((point) => (
+                  <Circle
+                    key={`${series.key}-${point.index}`}
+                    cx={x(point.index)}
+                    cy={y(point.value)}
+                    r={large ? DOT_RADIUS + 1 : DOT_RADIUS}
+                    fill={series.dot}
+                  />
+                )),
+              )}
             </Svg>
           )}
           {points !== null && !hasCheckIns && (

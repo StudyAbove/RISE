@@ -9,30 +9,31 @@ import {
 import { isInRange, type AnalyticsPeriod } from './analyticsPeriods';
 import { getPeriodBuckets, type PeriodBucket } from './periodBuckets';
 
-/** The lowest and highest mood scores (#29). */
+/** The lowest and highest ratings on Home's check-in sliders (#29). */
 export const MOOD_SCORE_MIN = 1;
-export const MOOD_SCORE_MAX = 10;
+export const MOOD_SCORE_MAX = 5;
 
-// Feeling more of these lowers the score; more of the others raises it.
-const NEGATIVE_MOODS: readonly Mood[] = ['stressed', 'tired', 'anxious'];
+/** Averaged for the red line on Mood trends. */
+export const NEGATIVE_MOODS: readonly Mood[] = ['stressed', 'tired', 'anxious'];
+/** Averaged for the yellow line on Mood trends. */
+export const POSITIVE_MOODS: readonly Mood[] = ['focused', 'motivated'];
+
+function average(values: number[]): number | null {
+  return values.length === 0
+    ? null
+    : values.reduce((total, value) => total + value, 0) / values.length;
+}
 
 /**
- * One day's check-in as a single score from 1 to 10 (#29). Each rating from
- * Home's check-in (1 to 5) is turned so 5 is always good: stressed, tired and
- * anxious count backward, focused and motivated forward. Their average is
- * then stretched from 1–5 to 1–10. So 1 means 5 for stressed, tired and
- * anxious and 1 for focused and motivated; 10 means the opposite. Moods the
- * student skipped are left out. null with no ratings.
+ * The average of a check-in's ratings (1 to 5) for the given moods. Moods the
+ * student skipped are left out. null if they rated none of them.
  */
-export function scoreCheckIn(ratings: MoodRatings): number | null {
-  const scores = Object.entries(ratings)
-    .filter((entry): entry is [Mood, number] => typeof entry[1] === 'number')
-    .map(([mood, rating]) => (NEGATIVE_MOODS.includes(mood) ? 6 - rating : rating));
-
-  if (scores.length === 0) return null;
-
-  const average = scores.reduce((total, score) => total + score, 0) / scores.length;
-  return MOOD_SCORE_MIN + ((average - 1) / 4) * (MOOD_SCORE_MAX - MOOD_SCORE_MIN);
+export function averageRatings(ratings: MoodRatings, moods: readonly Mood[]): number | null {
+  return average(
+    moods
+      .map((mood) => ratings[mood])
+      .filter((rating): rating is number => typeof rating === 'number'),
+  );
 }
 
 /** Every check-in from the first through today, for Mood trends (#29). */
@@ -46,8 +47,10 @@ export type MoodPoint = {
   /** Under the small chart on the overview, e.g. "M". */
   shortLabel: string;
   name: string;
-  /** Score from 1 to 10, or null with no check-in. */
-  value: number | null;
+  /** Average of stressed, tired and anxious, 1 to 5, or null with no ratings for them. */
+  negative: number | null;
+  /** Average of focused and motivated, 1 to 5, or null with no ratings for them. */
+  positive: number | null;
 };
 
 /** A day of the month, labeled once a week (1, 8, 15…) so the labels fit. */
@@ -65,8 +68,10 @@ function monthDayBuckets(now: Date): PeriodBucket[] {
 }
 
 /**
- * Mood trends for the chosen period (#29): one dot for each day's check-in
- * this week or month. Total has one dot per month, the average of its days.
+ * Mood trends for the chosen period (#29): for each day this week or month,
+ * the average of stressed, tired and anxious (red line) and of focused and
+ * motivated (yellow line). Total has one point per month, the average of its
+ * days.
  */
 export function summarizeMood(
   period: AnalyticsPeriod,
@@ -74,8 +79,12 @@ export function summarizeMood(
   checkIns: MoodCheckIn[],
 ): MoodPoint[] {
   const scored = checkIns
-    .map((checkIn) => ({ day: checkIn.day, score: scoreCheckIn(checkIn.ratings) }))
-    .filter((entry): entry is { day: Date; score: number } => entry.score !== null);
+    .map((checkIn) => ({
+      day: checkIn.day,
+      negative: averageRatings(checkIn.ratings, NEGATIVE_MOODS),
+      positive: averageRatings(checkIn.ratings, POSITIVE_MOODS),
+    }))
+    .filter((entry) => entry.negative !== null || entry.positive !== null);
 
   const buckets =
     period === 'month'
@@ -83,13 +92,16 @@ export function summarizeMood(
       : getPeriodBuckets(period, now, scored[0]?.day ?? null);
 
   return buckets.map((bucket) => {
-    const scores = scored.filter((entry) => isInRange(entry.day, bucket)).map((entry) => entry.score);
+    const inBucket = scored.filter((entry) => isInRange(entry.day, bucket));
+    const values = (key: 'negative' | 'positive') =>
+      inBucket.map((entry) => entry[key]).filter((value): value is number => value !== null);
 
     return {
       label: bucket.label,
       shortLabel: bucket.shortLabel,
       name: bucket.name,
-      value: scores.length === 0 ? null : scores.reduce((a, b) => a + b, 0) / scores.length,
+      negative: average(values('negative')),
+      positive: average(values('positive')),
     };
   });
 }

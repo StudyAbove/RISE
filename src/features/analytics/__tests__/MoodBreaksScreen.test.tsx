@@ -58,12 +58,13 @@ describe('MoodBreaksScreen (#29)', () => {
     expect(screen.getByRole('header', { name: 'Moods & Breaks' })).toBeOnTheScreen();
     expect(
       await screen.findByLabelText(
-        'Mood Trends. Monday: 6 out of 10, Tuesday: no check-in, Wednesday: no check-in, ' +
-          'Thursday: no check-in, Friday: no check-in, Saturday: no check-in, Sunday: 10 out of 10',
+        'Mood Trends. Monday: stressed, tired and anxious 3 out of 5, focused and motivated 3 out of 5, ' +
+          'Tuesday: no check-in, Wednesday: no check-in, Thursday: no check-in, Friday: no check-in, ' +
+          'Saturday: no check-in, Sunday: stressed, tired and anxious 1 out of 5, focused and motivated 5 out of 5',
       ),
     ).toBeOnTheScreen();
     expect(screen.getByText('Mon')).toBeOnTheScreen();
-    for (const level of ['Fantastic', 'Good', 'Neutral', 'Low']) {
+    for (const level of ['High', 'Neutral', 'Low']) {
       expect(screen.getByText(level)).toBeOnTheScreen();
     }
     expect(await screen.findByLabelText('Total break time, 28m')).toBeOnTheScreen();
