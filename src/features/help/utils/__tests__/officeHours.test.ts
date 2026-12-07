@@ -1,10 +1,15 @@
+import { format } from 'date-fns';
+
 import type { CalendarEvent } from '../../../../models/CalendarEvent';
 import type { OfficeHoursInfo, OfficeHoursSlot } from '../../../../repositories/officeHoursRepository';
 import {
   buildAppointmentEmail,
+  buildOfficeHoursDays,
+  pageOfficeHoursDays,
   formatSlot,
   formatDayHeading,
-  formatOfficeHoursList,
+  getLinkLabel,
+  getOfficeHoursWeek,
   formatSuggestion,
   getBookingMode,
   groupByDay,
@@ -51,6 +56,14 @@ describe('getBookingMode (#74)', () => {
     // Walk-in hours win over "or by appointment".
     expect(getBookingMode(info([slot(), slot({ dayOfWeek: null, start: null, end: null, requiredBooking: true })])).kind)
       .toBe('times');
+  });
+
+  it('sends a class with a booking page there, even with walk-in times', () => {
+    expect(
+      getBookingMode(
+        info([slot({ dayOfWeek: 3 }), slot({ requiredBooking: true, bookingLink: 'https://calendar.app.google/x' })]),
+      ),
+    ).toEqual({ kind: 'link', link: 'https://calendar.app.google/x' });
   });
 
   it('sends the student to the professor’s booking page', () => {
@@ -144,24 +157,30 @@ describe('office hours text (#74)', () => {
     expect(formatSuggestion(tomorrow, now)).toBe('Tomorrow · 1:00 – 1:30 PM');
   });
 
-  it('lists the office hours Monday to Sunday, one line a day', () => {
-    expect(
-      formatOfficeHoursList([
-        slot({ dayOfWeek: 2, start: '09:00', end: '09:30' }),
-        slot({ dayOfWeek: 4, start: '13:00', end: '14:00' }),
-        slot({ dayOfWeek: 0, start: '10:00', end: '11:00' }),
-        slot({ dayOfWeek: 1, start: '09:00', end: '09:30' }),
-        slot({ dayOfWeek: 2, start: '13:00', end: '14:00' }),
-        slot({ dayOfWeek: 4, start: '09:00', end: '09:30' }),
-        slot({ dayOfWeek: null, start: null, end: null, requiredBooking: true }),
-      ]),
-    ).toEqual([
-      'Mon 9:00 – 9:30 AM',
-      'Tue 9:00 – 9:30 AM · 1:00 – 2:00 PM',
-      'Thu 9:00 – 9:30 AM · 1:00 – 2:00 PM',
-      'Sun 10:00 – 11:00 AM',
-      'By appointment',
+  it('lays the office hours out as a week, Monday first, with full times', () => {
+
+    const week = getOfficeHoursWeek([
+      slot({ dayOfWeek: 2, start: '13:00', end: '14:00' }),
+      slot({ dayOfWeek: 2, start: '09:00', end: '09:30' }),
+      slot({ dayOfWeek: 1, start: '09:00', end: '09:30' }),
+      slot({ dayOfWeek: null, start: null, end: null, requiredBooking: true }),
     ]);
+
+    expect(week.map(({ name, sessions }) => [name, sessions])).toEqual([
+      ['Mon', ['9:00 – 9:30 AM']],
+      ['Tue', ['9:00 – 9:30 AM', '1:00 – 2:00 PM']],
+      ['Wed', []],
+      ['Thu', []],
+    ]);
+    // Friday and the weekend show only when they have office hours.
+    expect(getOfficeHoursWeek([slot({ dayOfWeek: 5 })]).map(({ name }) => name)).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
+    expect(getOfficeHoursWeek([slot({ dayOfWeek: 6 })]).map(({ name }) => name)).toContain('Sat');
+  });
+
+  it('names a syllabus link by what it opens', () => {
+    expect(getLinkLabel('https://csulb.zoom.us/j/1')).toBe('Join on Zoom');
+    expect(getLinkLabel('https://calendar.google.com/calendar/appointments/schedules/x')).toBe('Open booking page');
+    expect(getLinkLabel('https://example.edu/page')).toBe('Open link');
   });
 
   it('meets in the syllabus room, or on the Zoom link', () => {
@@ -191,5 +210,46 @@ describe('office hours text (#74)', () => {
     expect(email.body).toMatch(/^Dear Professor Smith,/);
     expect(email.body).toContain('Wednesday, December 2 at 10:00 AM');
     expect(buildAppointmentEmail('CECS 323', null, { start: new Date(), end: new Date() }).body).toMatch(/^Dear Professor,/);
+  });
+});
+
+describe('office hours calendar (#74)', () => {
+  it('gives each office hours day its own page, with just the hours around it', () => {
+    const days = buildOfficeHoursDays(
+      [
+        slot({ dayOfWeek: 1, start: '09:00', end: '09:30' }),
+        slot({ dayOfWeek: 2, start: '13:00', end: '14:00' }),
+      ],
+      [],
+      now,
+    );
+    const pages = pageOfficeHoursDays(days);
+
+    // Three weeks of Mondays and Tuesdays, one per page.
+    expect(pages.map((page) => page.days.map(({ day }) => day.getDate()))).toEqual([[30], [1], [7], [8], [14], [15]]);
+    // An hour either side, on the half hour: 8:00–10:30 and 12:00–3:00.
+    expect(pages[0]).toMatchObject({ startHour: 8, endHour: 10.5 });
+    expect(pages[1]).toMatchObject({ startHour: 12, endHour: 15 });
+  });
+
+  it('shows only half an hour around a day with several sessions', () => {
+    const [tuesday] = pageOfficeHoursDays(
+      buildOfficeHoursDays([slot({ start: '09:00', end: '09:30' }), slot({ start: '13:00', end: '14:00' })], [], now),
+    );
+
+    // 8:30 to 2:30, not 8:00 to 3:00.
+    expect(tuesday).toMatchObject({ startHour: 8.5, endHour: 14.5 });
+  });
+
+  it('offers the free times inside each session, around the student’s events', () => {
+    const [tuesday] = buildOfficeHoursDays(
+      [slot()],
+      [event(new Date(2026, 11, 1, 12, 30), new Date(2026, 11, 1, 13, 15), { title: 'CECS 448' })],
+      now,
+    );
+
+    // Every free 15 minutes after the class ends at 1:15.
+    expect(tuesday.times.map(({ start }) => format(start, 'h:mm'))).toEqual(['1:15', '1:30', '1:45']);
+    expect(tuesday.events.map(({ title }) => title)).toEqual(['CECS 448']);
   });
 });

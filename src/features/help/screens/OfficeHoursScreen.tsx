@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, Text, TextInput, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import * as Clipboard from 'expo-clipboard';
 import { addDays, format } from 'date-fns';
 
@@ -13,20 +14,23 @@ import { getCourseTitle } from '../../canvas/utils/courseNames';
 import { createCalendarEventWithSync } from '../../calendar/services/calendarEventSyncService';
 import { BookingRequiredModal } from '../components/BookingRequiredModal';
 import { DayPreview } from '../components/DayPreview';
+import { OfficeHoursCalendar } from '../components/OfficeHoursCalendar';
+import { OfficeHoursWeek } from '../components/OfficeHoursWeek';
 import { HelpToolLayout } from '../components/HelpToolLayout';
 import { SelectField } from '../components/SelectField';
 import {
   buildAppointmentEmail,
   formatDayHeading,
-  formatOfficeHoursList,
   formatRange,
-  formatSuggestion,
   getBookingMode,
   getBusyTimes,
   getEventNotes,
+  buildOfficeHoursDays,
   getMeetingPlace,
   groupByDay,
+  pageOfficeHoursDays,
   suggestTimes,
+  type Suggestion,
 } from '../utils/officeHours';
 import { styles } from './OfficeHoursScreen.styles';
 
@@ -40,6 +44,19 @@ type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 function courseLabel(course: CanvasCourse) {
   return course.code ?? course.name;
+}
+
+function CheckIcon() {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" accessible={false}>
+      <Path d="M20 6L9 17L4 12" stroke={colors.softWhite} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+/** "Tue, Dec 8 at 1:00 PM", for the added button. */
+function addedFor(time: Suggestion) {
+  return format(time.start, "EEE, MMM d 'at' h:mm a");
 }
 
 /** Opens a link from the syllabus. Ignores anything that isn't a web link. */
@@ -70,6 +87,8 @@ export function OfficeHoursScreen() {
   const [chosen, setChosen] = useState<number | null>(null);
   const [nextWeekOpen, setNextWeekOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  // The time just added to the calendar, so the button can say so.
+  const [added, setAdded] = useState<Suggestion | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [linkPopupOpen, setLinkPopupOpen] = useState(false);
 
@@ -131,7 +150,8 @@ export function OfficeHoursScreen() {
 
   const course = courses.find((option) => option.id === courseId) ?? null;
   const label = course ? courseLabel(course) : '';
-  const courseColor = getCourseColor(course?.color).color;
+  const accent = getCourseColor(course?.color);
+  const courseColor = accent.color;
   const mode = useMemo(() => getBookingMode(info), [info]);
   const busy = useMemo(() => getBusyTimes(events), [events]);
   const thisWeek = useMemo(() => suggestTimes(mode, busy, now), [mode, busy, now]);
@@ -143,7 +163,14 @@ export function OfficeHoursScreen() {
     [showNextWeek, thisWeek, nextWeek],
   );
   const days = useMemo(() => groupByDay(suggestions), [suggestions]);
-  const chosenTime = suggestions.find((time) => time.start.getTime() === chosen) ?? null;
+  // Set office hours are picked from a small calendar of the next 3 weeks.
+  const calendarPages = useMemo(
+    () => (mode.kind === 'times' ? pageOfficeHoursDays(buildOfficeHoursDays(mode.slots, events, now)) : []),
+    [mode, events, now],
+  );
+  const pickable =
+    mode.kind === 'times' ? calendarPages.flatMap((page) => page.days.flatMap((day) => day.times)) : suggestions;
+  const chosenTime = pickable.find((time) => time.start.getTime() === chosen) ?? null;
 
   // Each class with its color and full name, like its assignment cards.
   const classOptions = useMemo(
@@ -165,6 +192,7 @@ export function OfficeHoursScreen() {
     setCourseId(id);
     setInfo(null);
     setChosen(null);
+    setAdded(null);
     setNextWeekOpen(false);
     setEmail(null);
     setMessage(null);
@@ -172,6 +200,7 @@ export function OfficeHoursScreen() {
 
   const chooseTime = (start: Date) => {
     setChosen(start.getTime());
+    setAdded(null);
     setEmail(null);
     setMessage(null);
   };
@@ -193,11 +222,13 @@ export function OfficeHoursScreen() {
         description: getEventNotes(mode.slots, chosenTime.start, info?.professorName ?? null),
       });
 
+      // The button turns green and says when; only a partial sync needs words.
       setMessage(
         result.status === 'partial' || result.status === 'failed'
           ? 'Added to your RISE calendar, but it couldn’t be copied to every connected calendar.'
-          : `Added to your calendar: ${formatSuggestion(chosenTime, now)}.`,
+          : null,
       );
+      setAdded(chosenTime);
       // That time is taken now, so suggest around it.
       setEvents((current) => [...current, result.event]);
       setChosen(null);
@@ -223,40 +254,6 @@ export function OfficeHoursScreen() {
     const query = `subject=${encodeURIComponent(email.subject)}&body=${encodeURIComponent(email.body)}`;
     Linking.openURL(`mailto:${info.professorEmail}?${query}`).catch(() => {});
   }
-
-  /** The office hours from the syllabus, with any Zoom or booking links (#75). */
-  const renderHours = () => {
-    const links = [...new Set(info?.slots.map((slot) => slot.bookingLink).filter(Boolean))] as string[];
-    const rooms = [...new Set(info?.slots.map((slot) => slot.location).filter(Boolean))] as string[];
-
-    return (
-      <View style={styles.infoCard}>
-        <View style={styles.infoTitleRow}>
-          <View style={[styles.courseDot, { backgroundColor: courseColor }]} />
-          <Text style={styles.infoTitle}>
-            {info?.professorName ? `${info.professorName}’s office hours` : 'Office hours'}
-          </Text>
-        </View>
-        {formatOfficeHoursList(info?.slots ?? []).map((line) => (
-          <Text key={line} style={styles.infoText}>
-            {line}
-          </Text>
-        ))}
-        {rooms.map((room) => (
-          <Text key={room} style={styles.infoText}>
-            Where: {room}
-          </Text>
-        ))}
-        {links.map((link) => (
-          <Pressable key={link} accessibilityRole="link" onPress={() => openLink(link)}>
-            <Text style={styles.link} numberOfLines={1}>
-              {link}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-    );
-  };
 
   const renderTimes = (title: string) => (
     <>
@@ -354,38 +351,52 @@ export function OfficeHoursScreen() {
 
       {status === 'ready' && mode.kind === 'link' && (
         <View style={styles.section}>
-          {renderHours()}
+          <OfficeHoursWeek slots={info?.slots ?? []} professorName={info?.professorName ?? null} accent={accent} />
           <Text style={styles.note}>
-            Your professor books office hours on their own scheduling page. Book a time there, then add it to
-            your calendar.
+            Your professor books office hours through their own scheduling page, which shows the times that are
+            still open.
           </Text>
-          <Pressable
-            accessibilityRole="link"
-            onPress={() => openLink(mode.link)}
-            style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-          >
-            <Text style={styles.primaryButtonText}>Open scheduling page</Text>
-          </Pressable>
         </View>
       )}
 
       {status === 'ready' && mode.kind === 'times' && (
         <View style={styles.section}>
-          {renderHours()}
-          {renderTimes('Available times')}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !chosenTime || saving }}
-            disabled={!chosenTime || saving}
-            onPress={addToCalendar}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              (!chosenTime || saving) && styles.disabled,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.primaryButtonText}>{saving ? 'Adding…' : 'Add to calendar'}</Text>
-          </Pressable>
+          <OfficeHoursWeek slots={info?.slots ?? []} professorName={info?.professorName ?? null} accent={accent} />
+          <Text accessibilityRole="header" style={styles.sectionTitle}>
+            Pick a time
+          </Text>
+          {calendarPages.length === 0 ? (
+            <Text style={styles.note}>No office hours in the next three weeks.</Text>
+          ) : (
+            <OfficeHoursCalendar
+              pages={calendarPages}
+              chosen={chosen}
+              onChoose={(time) => chooseTime(time.start)}
+              now={now}
+              accent={accent}
+            />
+          )}
+          {added && !chosenTime ? (
+            // Added: the button turns green and says what it was booked for.
+            <View accessible accessibilityRole="text" style={[styles.primaryButton, styles.addedButton]}>
+              <CheckIcon />
+              <Text style={[styles.primaryButtonText, styles.addedText]}>Added for {addedFor(added)}</Text>
+            </View>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !chosenTime || saving }}
+              disabled={!chosenTime || saving}
+              onPress={addToCalendar}
+              style={({ pressed }) => [
+                styles.primaryButton,
+                (!chosenTime || saving) && styles.disabled,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.primaryButtonText}>{saving ? 'Adding…' : 'Add to calendar'}</Text>
+            </Pressable>
+          )}
         </View>
       )}
 

@@ -47,7 +47,7 @@ const walkIn: OfficeHoursInfo = {
 const bookingPage: OfficeHoursInfo = {
   professorName: 'Fahd Albinali',
   professorEmail: null,
-  slots: [{ dayOfWeek: 1, start: '09:00', end: '09:30', location: null, bookingLink: 'https://calendar.google.com/book', requiredBooking: true }],
+  slots: [{ dayOfWeek: 1, start: '09:00', end: '09:30', location: null, bookingLink: 'https://calendar.google.com/calendar/appointments/schedules/abc', requiredBooking: true }],
 };
 
 const byAppointment: OfficeHoursInfo = {
@@ -102,19 +102,21 @@ describe('OfficeHoursScreen (#74)', () => {
     await render(<OfficeHoursScreen />);
     await chooseClass();
 
-    // Each day's free times sit together under its heading.
-    expect(await screen.findByText('Tomorrow, Dec 1')).toBeTruthy();
-    expect(screen.getByText('1:30 PM')).toBeTruthy();
+    // The calendar opens on the first office hours day with a free time,
+    // showing the class that takes up the start of it.
+    expect(await screen.findByRole('header', { name: 'Tuesday, Dec 1' })).toBeTruthy();
+    expect(screen.getByLabelText('Busy: CECS 448, 12:30 – 1:15 PM')).toBeTruthy();
 
     // The syllabus hours, with the Zoom link tappable.
-    expect(await screen.findByText('Neal Terrell’s office hours')).toBeTruthy();
-    expect(screen.getByText('Tue 1:00 – 2:00 PM')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'https://csulb.zoom.us/j/1' })).toBeTruthy();
+    expect(await screen.findByText('Office hours with Neal Terrell')).toBeTruthy();
+    expect(screen.getByLabelText('Tuesday: 1:00 – 2:00 PM')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Join on Zoom' })).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('radio', { name: 'Tuesday, December 1, 1:30 – 1:45 PM' }));
 
-    // The day preview shows it next to the class.
-    expect(screen.getByLabelText(/Tuesday, December 1\. Office hours, 1:30 – 1:45 PM\. Also that day: CECS 448\./)).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Tuesday, December 1, 1:30 – 1:45 PM' }).props.accessibilityState).toMatchObject({
+      selected: true,
+    });
 
     await fireEvent.press(screen.getByRole('button', { name: 'Add to calendar' }));
 
@@ -127,7 +129,9 @@ describe('OfficeHoursScreen (#74)', () => {
         location: 'https://csulb.zoom.us/j/1',
       }),
     );
-    expect(await screen.findByText('Added to your calendar: Tomorrow · 1:30 – 1:45 PM.')).toBeTruthy();
+    // The button turns green and says what it's for.
+    expect(await screen.findByText('Added for Tue, Dec 1 at 1:30 PM')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add to calendar' })).toBeNull();
   });
 
   it('keeps Add to calendar off until a time is chosen', async () => {
@@ -150,9 +154,9 @@ describe('OfficeHoursScreen (#74)', () => {
     expect(await screen.findByText('Booking required')).toBeTruthy();
     await fireEvent.press(screen.getByRole('link', { name: 'Open link' }));
 
-    expect(Linking.openURL).toHaveBeenCalledWith('https://calendar.google.com/book');
+    expect(Linking.openURL).toHaveBeenCalledWith('https://calendar.google.com/calendar/appointments/schedules/abc');
     // It stays one tap away after closing the popup.
-    expect(screen.getByRole('link', { name: 'Open scheduling page' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open booking page' })).toBeTruthy();
   });
 
   it('writes an email asking for a free time when it’s by appointment', async () => {
@@ -196,7 +200,7 @@ describe('OfficeHoursScreen (#74)', () => {
     expect(await screen.findByText(/doesn’t have this class’s syllabus yet/)).toBeTruthy();
   });
 
-  it('shows next week when this week has no free time', async () => {
+  it('shows a full office hours day, and opens on the next one with free time', async () => {
     mockFetchOfficeHours.mockResolvedValue(walkIn);
     // Busy for all of this Tuesday's office hours.
     mockGetEvents.mockResolvedValue([
@@ -213,23 +217,26 @@ describe('OfficeHoursScreen (#74)', () => {
     await render(<OfficeHoursScreen />);
     await chooseClass();
 
-    expect(await screen.findByText('No free times this week fit around your calendar. Here’s next week.')).toBeTruthy();
-    expect(screen.getByText('Tuesday, Dec 8')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'See next week' })).toBeNull();
+    // Opens on next Tuesday, the first with a free time.
+    expect(await screen.findByRole('header', { name: 'Tuesday, Dec 8' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Tuesday, December 8, 1:00 – 1:15 PM' })).toBeTruthy();
+
+    // The full Tuesday says so above the calendar, not on top of the event.
+    await fireEvent.press(screen.getByRole('button', { name: 'Earlier office hours' }));
+    expect(screen.getByText('No free time this day. Try the next one.')).toBeTruthy();
   });
 
-  it('adds next week when asked', async () => {
+  it('moves to the next office hours day with the arrows', async () => {
     mockFetchOfficeHours.mockResolvedValue(walkIn);
 
     await render(<OfficeHoursScreen />);
     await chooseClass();
 
-    expect(await screen.findByText('Tomorrow, Dec 1')).toBeTruthy();
-    expect(screen.queryByText('Tuesday, Dec 8')).toBeNull();
+    expect(await screen.findByRole('header', { name: 'Tuesday, Dec 1' })).toBeTruthy();
 
-    await fireEvent.press(screen.getByRole('button', { name: 'See next week' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Later office hours' }));
 
-    expect(screen.getByText('Tuesday, Dec 8')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Tuesday, Dec 8' })).toBeTruthy();
   });
 
   it('keeps the office hours when the same class is chosen again', async () => {
@@ -237,12 +244,45 @@ describe('OfficeHoursScreen (#74)', () => {
 
     await render(<OfficeHoursScreen />);
     await chooseClass();
-    expect(await screen.findByText('Neal Terrell’s office hours')).toBeTruthy();
+    expect(await screen.findByText('Office hours with Neal Terrell')).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Class, CECS 323' }));
     await fireEvent.press(screen.getByRole('button', { name: 'CECS 323, Database Fundamentals' }));
 
-    expect(screen.getByText('Neal Terrell’s office hours')).toBeTruthy();
+    expect(screen.getByText('Office hours with Neal Terrell')).toBeTruthy();
     expect(screen.queryByText(/doesn’t have this class’s syllabus yet/)).toBeNull();
+  });
+
+  it('sends a class with a booking page to it, even with walk-in times, without a calendar', async () => {
+    mockFetchOfficeHours.mockResolvedValue({
+      professorName: 'Fahd Albinali',
+      professorEmail: null,
+      slots: [
+        { dayOfWeek: 3, start: '09:00', end: '09:30', location: 'ECS-211', bookingLink: null, requiredBooking: false },
+        {
+          dayOfWeek: 2,
+          start: '11:00',
+          end: '12:30',
+          location: 'ECS-211',
+          bookingLink: 'https://calendar.app.google/abc',
+          requiredBooking: true,
+        },
+      ],
+    });
+
+    await render(<OfficeHoursScreen />);
+    await chooseClass();
+
+    // The Figma popup first; closing it leaves the booking page one tap away.
+    expect(await screen.findByText('Booking required')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+
+    // No calendar: the booking page knows which times are open.
+    expect(screen.queryByText('Pick a time')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add to calendar' })).toBeNull();
+
+    await fireEvent.press(screen.getByRole('link', { name: 'Open booking page' }));
+    expect(Linking.openURL).toHaveBeenCalledWith('https://calendar.app.google/abc');
+    expect(mockCreateEvent).not.toHaveBeenCalled();
   });
 });
