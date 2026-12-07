@@ -499,17 +499,22 @@ function getOrStartSyllabusCourseScan(origin, course) {
   return scan;
 }
 
-function prefetchSyllabusCourses(origin, courses) {
-  const queue = [...(courses || [])];
+async function prefetchSyllabusCourses(origin, courses) {
+  const [first, ...queue] = courses || [];
+  if (!first) return;
+  // The side panel shows the first class as soon as its scan finishes, so it
+  // gets Canvas and the AI to itself instead of finishing alongside the rest.
+  await getOrStartSyllabusCourseScan(origin, first).catch(() => {});
+
+  // Warm the remaining classes while the student reviews the first one.
   let cursor = 0;
   const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
     while (cursor < queue.length) {
       const course = queue[cursor++];
-      // Start all selected courses immediately while limiting concurrent load.
       await getOrStartSyllabusCourseScan(origin, course).catch(() => {});
     }
   });
-  return Promise.all(workers);
+  await Promise.all(workers);
 }
 
 /**
