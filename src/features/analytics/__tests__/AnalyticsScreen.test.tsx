@@ -100,7 +100,9 @@ describe('AnalyticsScreen (#29)', () => {
     expect(screen.getByRole('tab', { name: 'Week', selected: true })).toBeOnTheScreen();
     expect(
       await screen.findByLabelText(
-        'Mood Trends. Monday: 1 out of 10, Tuesday: no check-in, Wednesday: 8 out of 10, Thursday: no check-in, ' +
+        'Mood Trends. Monday: stressed, tired and anxious 5 out of 5, focused and motivated 1 out of 5, ' +
+          'Tuesday: no check-in, Wednesday: stressed, tired and anxious 2 out of 5, focused and motivated 4 out of 5, ' +
+          'Thursday: no check-in, ' +
           'Friday: no check-in, Saturday: no check-in, Sunday: no check-in',
       ),
     ).toBeOnTheScreen();
@@ -149,7 +151,9 @@ describe('AnalyticsScreen (#29)', () => {
 
     const card = await screen.findByRole('button', {
       name:
-        'Mood & Break Trends. Monday: 1 out of 10, Tuesday: no check-in, Wednesday: 8 out of 10, Thursday: no check-in, ' +
+        'Mood & Break Trends. Monday: stressed, tired and anxious 5 out of 5, focused and motivated 1 out of 5, ' +
+          'Tuesday: no check-in, Wednesday: stressed, tired and anxious 2 out of 5, focused and motivated 4 out of 5, ' +
+          'Thursday: no check-in, ' +
         'Friday: no check-in, Saturday: no check-in, Sunday: no check-in. ' +
         'Total break time, 20m, −67% from last week. Total breaks, 2',
     });
