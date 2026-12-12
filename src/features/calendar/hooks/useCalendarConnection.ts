@@ -37,6 +37,39 @@ WebBrowser.maybeCompleteAuthSession();
 
 const googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
 
+const GOOGLE_SCOPES = [
+  'openid',
+  'profile',
+  'email',
+  'https://www.googleapis.com/auth/calendar',
+];
+
+function useConfiguredGoogleAuthRequest() {
+  return Google.useAuthRequest({
+    iosClientId: googleIosClientId,
+    scopes: GOOGLE_SCOPES,
+    selectAccount: true,
+  });
+}
+
+/**
+ * Stands in for Google sign-in when no iOS client ID is set, e.g. a local
+ * .env without EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID. Google's hook throws
+ * without one, which crashed every screen that offers Google Calendar even
+ * for students who never tap it. connectGoogle explains it's unavailable.
+ */
+function useUnconfiguredGoogleAuthRequest(): ReturnType<
+  typeof Google.useAuthRequest
+> {
+  return [null, null, async () => ({ type: 'dismiss' })];
+}
+
+// Chosen once: the client ID is fixed when the app is built, so every render
+// calls the same hook.
+const useGoogleAuthRequest = googleIosClientId
+  ? useConfiguredGoogleAuthRequest
+  : useUnconfiguredGoogleAuthRequest;
+
 export type CalendarProviderName = 'Apple' | 'Google';
 
 type UseCalendarConnectionOptions = {
@@ -68,20 +101,7 @@ export function useCalendarConnection({
   });
 
   const [googleRequest, googleResponse, promptGoogleAsync] =
-    Google.useAuthRequest({
-      // Expo creates the auth request when this hook renders, even though
-      // Google sign-in is only opened later when the user taps Connect.
-      // Keep the rest of the app usable when Google Calendar isn't configured;
-      // connectGoogle checks the real client ID before it can prompt Google.
-      iosClientId: googleIosClientId ?? '',
-      scopes: [
-        'openid',
-        'profile',
-        'email',
-        'https://www.googleapis.com/auth/calendar',
-      ],
-      selectAccount: true,
-    });
+    useGoogleAuthRequest();
 
   /**
    * Finishes an initial Apple Calendar connection after the student was sent
