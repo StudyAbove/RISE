@@ -1,258 +1,179 @@
-# RISE
+<p align="center">
+  <img src="assets/rise-header.png" alt="A watercolor sun rising over green hills" width="100%" />
+</p>
 
-## A Senior Capstone Design
+<h1 align="center">RISE</h1>
 
-As upper classmen in college, we went through the learning curve of tracking assignments, exams, and projects along side life commitments. Even after a couple years under our belt, we stil feel the struggle of procrastination and managing deadlines with different classes. What if there was a better way? That is why we developed RISE. 
+<p align="center">
+  <strong>Study · Balance · Grow</strong><br />
+  A calmer way for college students to plan schoolwork around real life.
+</p>
 
-## Overview
+<p align="center">
+  Senior Capstone Project · California State University, Long Beach · 2026
+</p>
 
-RISE is a mobile application designed to help students manage academic and life responsibilities. It helps university students RISE plan assignments in advance and break them down into microtasks, avoid unneccissary stress and burnout.
+---
 
-This project was developed as a capstone project at California State University, Long Beach, beginning in 2026.
+## Why we built RISE
 
-## Features
+As upperclassmen, we've all felt it: three classes, a job, a family birthday, and an assignment you forgot about until the night before. Canvas shows deadlines but not how much work they are. Your calendar shows your life but not your schoolwork. Nothing puts the two together, so stress builds up and procrastination wins.
 
-- **Summary:** Looks at the next 14 days to gauge student's total workload, starting work before you are overwhelmed.
-- **Add Calendars:** Users can add their personal Apple or Google calendars, features to coordinate with pre-existing calendars to avoid overbooking or double-booking
-- **Assignment Breakdown:** After clicking on assignments, users can see the assignment in specific tasks. This simplifies the user's focus to one thing, and makes it easier to start.
-- **Help Button:** If users have a last-minute assignmetn due, they can click the button to address the fear, take managable steps to address it (breathing, emailing professors, Office Hours). This allows the users to focus back on the work, instead of letting their emotions guide them.
+**RISE brings your Canvas classes and your personal calendar into one place.** It estimates how long each assignment really takes, breaks big work into small steps, and plans your week around the time you actually have. When things get overwhelming, it helps you take a breath and take the next small step.
 
-## Technologies Used
+## What RISE does
 
-This project uses the following technologies and tools.
+### 🌅 Home: your week at a glance
+- **Weekly forecast** shows whether you have a light, medium or heavy week, which day is busiest and why (like "Thursday: Work and Dentist"), and the big plans coming up.
+- **High Priority Tasks** shows what's due soon and what to start early so you get ahead.
+- **Mood check-in** lets you rate how you feel in a few taps, right next to the forecast.
+- **Streaks** reward you for finishing work on time, day after day.
 
-### Frontend
+### 📚 Canvas, connected
+- The **RISE Canvas Sync** Chrome extension brings your courses, assignments and syllabi into the app. You connect it once with a 6-digit code from the app.
+- **AI reads each assignment and syllabus** to estimate how long the work will take and to find details like professor contact info and office hours.
 
-- **React Native** — Used to build the mobile application.
-- **Expo** — Used for React Native development, testing, and native integrations.
-- **TypeScript** — Used for type safety and shared application models.
+### 🧩 Assignments, broken down
+- Every assignment gets **microtasks**: small, realistic steps with time estimates, so starting feels easy.
+- The **List** tab lets you filter by class, swipe to complete, and undo if you swipe by accident.
 
-### Backend
+### 📅 Calendar and study plan
+- Connect **Apple** or **Google Calendar**. RISE plans study time around your classes, work and personal events, so nothing gets double-booked.
+- **Focus sessions** and **guided breaks** help you work in healthy chunks.
 
-- **Supabase** — Used as the backend platform.
-- **PostgreSQL** — Used as the application database through Supabase.
-- **Supabase Auth** — Used for user authentication and session management.
-- **Supabase Data API** — Used by the application to communicate with the database.
+### 🆘 Help when you're stuck
+One tap on **Help** gives you three ways forward:
+- **Breathing:** a short guided breathing exercise to reset.
+- **Ask for an extension:** RISE drafts a respectful email to your professor and can send it as a Canvas message.
+- **Office hours:** see your professor's office hours next to your own calendar and pick a time that works.
 
-### Integrations
+### 📈 Analytics
+See how your mood, breaks and study time change over the weeks, so you can spot what helps you do your best.
 
-- **Apple Calendar** — Used to connect a user's Apple calendar.
-- **Google Calendar** — Used to connect a user's Google calendar.
-- **Canvas** — Academic information will be imported through the RISE Canvas integration.
+## Built with
 
-### Development Tools
+| Area | Tools |
+| --- | --- |
+| **Mobile app** | React Native, Expo, TypeScript, React Navigation |
+| **Backend** | Supabase (PostgreSQL, Auth, Row Level Security, Edge Functions) |
+| **AI** | Claude by Anthropic, for time estimates, microtasks, syllabus reading and extension emails |
+| **Integrations** | Canvas (Chrome extension), Apple Calendar, Google Calendar |
+| **Design** | Figma |
+| **Testing** | Jest, React Native Testing Library |
 
-- **Node.js**
-- **npm**
-- **Git and GitHub**
-- **Visual Studio Code**
-- **Xcode / iOS Simulator**
-- **Supabase**
-- **Expo Go**
-
-## Getting Started
+## Getting started
 
 ### Prerequisites
 
-Before running the project, make sure you have installed:
-
 - Node.js 20.19.4 or newer (required by Expo SDK 57)
-- npm
-- Git
-- Expo-compatible development tools
-- Xcode if using the iOS Simulator on macOS
+- npm and Git
+- Xcode and the iOS Simulator (macOS), or an Android emulator
 
-### Installation
+### Install and run
 
-1. Clone the repository:
-
-   ```bash
-   git clone https://github.com/StudyAbove/RISE.git
-   cd RISE
-   ```
-
-2. Install dependencies:
-
-   ```bash
-   npm install
-   ```
-
-3. Create an environment file:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-
-4. Add the required values to `.env`:
-
-   ```env
-   EXPO_PUBLIC_SUPABASE_URL=
-   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
-   ```
-Ask a team member for the shared development Supabase values.
-Do not commit the `.env` file to GitHub.
-
-5. Start the Expo development server:
-
-   ```bash
-   npx expo start
-   ```
-
-6. To run using the iOS Simulator:
-
-   ```bash
-   npx expo start --tunnel
-   ```
-After Expo starts, press: i
-
-### Skipping Login During Development
-
-To test screens without signing in with a magic link, add this to your `.env`:
-
-```env
-EXPO_PUBLIC_DEV_SKIP_AUTH=true
+```bash
+git clone https://github.com/StudyAbove/RISE.git
+cd RISE
+npm install
+cp .env.example .env
 ```
 
-Then restart Expo with a cleared cache (`npx expo start -c`). The app opens on the home tabs as if you were signed in, and the Calendar shows sample events (placed around today) instead of Supabase data. There is no real signed-in user, so other Supabase data will be empty.
+Add the Supabase values to `.env` (ask a team member for the shared development values, and never commit `.env`):
 
-The switch only works in development builds and is off unless your `.env` turns it on. It lives in `src/lib/devFlags.ts`. Set it back to `false` (or remove the line) to test the real login flow.
+```env
+EXPO_PUBLIC_SUPABASE_URL=
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+```
 
-### Running the Canvas Extension
+Then start the app:
 
-The Chrome extension in `extension/` brings Canvas courses and assignments into RISE. It is plain JavaScript loaded straight into Chrome, so it has no build step and Expo never bundles it.
+```bash
+npx expo start        # then press i for the iOS Simulator
+```
 
-1. Copy `extension/config.example.js` to `extension/config.js` and set `supabaseUrl` to the same value as `EXPO_PUBLIC_SUPABASE_URL` in your `.env`. `config.js` is gitignored.
-2. Open `chrome://extensions` in Chrome.
-3. Turn on **Developer mode** (top right).
-4. Click **Load unpacked** and select the `extension/` folder. A "Rise Canvas Sync is ready" tab opens.
-5. Click **Canvas** on that tab, or open Canvas yourself. Rise pop-ups walk you through connecting.
-6. When asked, enter your school email and the 6-digit code from **Settings → Canvas** in the app.
+Signing in uses a magic link sent to your email. To open the link in the iOS Simulator, run `xcrun simctl openurl booted "<the link from the email>"`.
 
-After that, the extension syncs your courses and assignments each time you open Canvas (at most every 30 minutes), or right away with **Sync now** in the toolbar popup.
+### Skip login during development
 
-After changing extension files, click the reload icon on the extension's card in `chrome://extensions`, then reload the Canvas tab.
+To try screens without signing in, add `EXPO_PUBLIC_DEV_SKIP_AUTH=true` to `.env` and restart with `npx expo start -c`. The app opens on Home with sample calendar events. This only works in development builds; remove the line to test the real login. The switch lives in `src/lib/devFlags.ts`.
 
-The extension talks to the `canvas-extension` Supabase Edge Function. After changing it, deploy it with `npx supabase functions deploy canvas-extension`.
+### Run the Canvas extension
 
-### Assignment Time Estimates
+The extension in `extension/` is plain JavaScript loaded straight into Chrome, with no build step.
 
-Home's Weekly Forecast shows how long each assignment will take. The `estimate-assignments` Edge Function asks Claude (Haiku) for each assignment's time and saves it on the assignment, so Home, List, and Study all use the same number. Until an estimate is saved, or if the function isn't set up, the app shows its own guess from the title and instructions. Points are never used, since classes grade on different scales.
+1. Copy `extension/config.example.js` to `extension/config.js` and set `supabaseUrl` to your `EXPO_PUBLIC_SUPABASE_URL`.
+2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and choose the `extension/` folder.
+3. Open Canvas. RISE pop-ups walk you through connecting with your school email and the 6-digit code from the app.
 
-To set it up (once per Supabase project):
+The extension syncs each time you open Canvas (at most every 30 minutes), or right away with **Sync now**. After changing extension files, reload it in `chrome://extensions` and refresh Canvas. Its install guide is published at [studyabove.github.io/RISE](https://studyabove.github.io/RISE/).
+
+### Set up the AI features
+
+The Edge Functions in `supabase/functions/` use Claude. Set up once per Supabase project:
 
 1. Create an API key at [platform.claude.com](https://platform.claude.com).
-2. Save it as a Supabase secret (never in `.env` or git): `npx supabase secrets set ANTHROPIC_API_KEY=<your key>`
-3. Deploy the function: `npx supabase functions deploy estimate-assignments`
+2. Save it as a Supabase secret, never in `.env` or git: `npx supabase secrets set ANTHROPIC_API_KEY=<your key>`
+3. Deploy the functions, for example `npx supabase functions deploy estimate-assignments`.
 
+Until AI estimates arrive, or if a student turns AI off in Settings, RISE uses its own estimates based on each assignment's title and instructions.
 
-## Available Scripts
+### Scripts
 
-| Command | Description |
+| Command | What it does |
 | --- | --- |
-| `npm start` | Start the Expo development server. |
-| `npm run ios` | Open the project using the iOS Simulator. |
-| `npm run android` | Open the project using an Android emulator or device. |
-| `npm run web` | Run the Expo web version for development. |
-| `npx expo start --tunnel` | Start Expo using a tunnel connection. |
-| `npm test` | Run the test suite. |
-Future -
-| `[package-manager] run dev` | Start the development server. |
-| `[package-manager] run build` | Create a production build. |
-| `[package-manager] run start` | Run the production build. |
-| `[package-manager] run lint` | Check the codebase for linting issues. |
+| `npm start` | Start the Expo development server |
+| `npm run ios` | Run on the iOS Simulator |
+| `npm run android` | Run on an Android emulator or device |
+| `npm test` | Run the test suite |
+| `npx tsc --noEmit` | Type-check the project |
 
-## Project Structure
+## Project structure
 
 ```text
 RISE/
-├── assets/                     # Images, icons, and other static assets
-├── extension/                  # Chrome extension that syncs Canvas into RISE
-├── jest/                       # Test setup and mocks
-├── src/
-│   ├── components/             # Shared reusable UI components
-│   ├── features/
-│   │   ├── analytics/          # Analytics tab
-│   │   ├── assignments/        # Assignments (List tab)
-│   │   ├── auth/               # Authentication features
-│   │   ├── calendar/           # Calendar integration features
-│   │   ├── canvas/             # Canvas integration features
-│   │   ├── home/               # Home tab
-│   │   ├── navigation/         # Application navigation
-│   │   ├── onboarding/         # User onboarding
-│   │   ├── settings/           # Settings features
-│   │   └── studyPlan/          # Study planning features
-│   ├── hooks/                  # Shared React hooks
-│   ├── lib/                    # Shared library configuration
-│   ├── mocks/                  # Optional development mock data
-│   ├── models/                 # Shared TypeScript models
-│   ├── repositories/           # Data access layer
-│   ├── services/               # Shared application services
-│   ├── theme/                  # Colors, fonts, and text styles
-│   ├── types/                  # Global TypeScript declarations
-│   └── utils/                  # Shared helper functions
-├── .env.example                # Environment variable template
-├── App.tsx                     # Application entry component
-├── app.json                    # Expo application configuration
-├── index.ts                    # Application entry point
-├── metro.config.js             # Bundler configuration (SVG imports)
-├── package.json                # Project dependencies and scripts
-└── tsconfig.json               # TypeScript configuration
+├── assets/            # Images, icons and illustrations
+├── extension/         # RISE Canvas Sync Chrome extension
+├── extension-site/    # Install guide for the extension (GitHub Pages)
+├── jest/              # Test setup and mocks
+├── supabase/
+│   ├── functions/     # Edge Functions (Canvas sync, AI estimates, microtasks, emails)
+│   └── migrations/    # Database schema and security rules
+└── src/
+    ├── components/    # Shared UI components
+    ├── features/      # One folder per feature: home, assignments, calendar,
+    │                  # canvas, help, mood, analytics, onboarding, settings, …
+    ├── hooks/         # Shared React hooks
+    ├── lib/           # Supabase client and app configuration
+    ├── models/        # Shared TypeScript models
+    ├── repositories/  # Data access
+    ├── services/      # Shared services
+    └── theme/         # Colors, fonts and text styles
 ```
 
-## Deployment
+## The team
 
-RISE is currently in active development and is not yet deployed as a production application.
-The project is currently tested through Expo and the iOS Simulator.
-
-Future -
-- **Live application:** [Deployment URL]
-- **Hosting provider:** [Provider]
-- **Required services:** [Database, authentication provider, APIs, or other services]
-
-## Contributors
+Everyone on the team designed and built features for RISE. Each of us also took on a role:
 
 | Name | Role | Profile |
 | --- | --- | --- |
-| Julia Matinyan | [Role] | https://www.linkedin.com/in/jmatinyan |
-| Bighani Lometillo | [Role] | [Profile URL] |
-| Jesus Vaquero | [Role] | [Profile URL] |
-| Lisseth Zamora Martinez | [Role] | [Profile URL] |
-| Mo Gibson | [Role] | https://www.linkedin.com/in/mo-gibson-5978b7354/ |
-
+| Mo Gibson | Team Lead and Project Manager · Developer | [LinkedIn](https://www.linkedin.com/in/mo-gibson-5978b7354/) |
+| Julia Matinyan | Quality Control and Backlog Management · Developer | [LinkedIn](https://www.linkedin.com/in/jmatinyan) |
+| Jesus Vaquero | Code Reviews and Merges · Developer | |
+| Bighani Lometillo | Developer | [LinkedIn](https://www.linkedin.com/in/bighani-lometillo-259388302/) |
+| Lisseth Zamora Martinez | Developer | |
 
 ## Contributing
 
-Team members should create a separate branch for each GitHub issue or feature.
-
-1. Make sure the local `main` branch is up to date.
-
-   ```bash
-   git checkout main
-   git pull
-   ```
-
-2. Create a feature branch using the GitHub issue number. Example: git checkout -b feature/24-create-account
-   
-   ```bash
-   git checkout -b feature/<issue-number>-<short-name>
-   ```
-
-3. Make and test the changes.
-
-4. Push the branch to GitHub.
-
-5. Open a pull request into main.
-
+See [CONTRIBUTING.md](CONTRIBUTING.md). In short: start from an up-to-date `main`, make one branch per issue (for example `feature/24-create-account`), and open a pull request into `main`.
 
 ## License
 
-RISE is licensed under the [License Name]. See [LICENSE](LICENSE) for details.
+RISE is licensed under the [MIT License](LICENSE).
 
 ## Disclaimer
 
-RISE is currently being developed as a senior capstone project and is not yet intended for production use. Features, integrations, and application behavior may change during development.
+RISE was built as a senior capstone project at CSULB. It is a student project, not a commercial product, and is not published on the App Store or Google Play.
 
 ## Contact
 
-For questions or collaboration inquiries, contact RISE at rise@gmail.com or open an issue in this repository.
+Questions or ideas? Email rise@gmail.com or [open an issue](https://github.com/StudyAbove/RISE/issues).
